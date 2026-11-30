@@ -3,7 +3,7 @@
   "updateUrl": "https://play.google.com/store/apps/details?id=com.lipa.app",
   "announcement": {
     "enabled": true,
-    "type": "video",
-    "url": "https://lipa.ar/assets/evento-lipa-bola9.mp4?v=20261123-1"
+    "type": "web",
+    "url": "https://lipa.ar/anuncios/torneo-argentino-2026.html"
   }
 }

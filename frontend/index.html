@@ -17,6 +17,7 @@
 
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/index.css?v=evento-bola9-1" />
+  <link rel="stylesheet" href="/anuncios/torneo-argentino.css?v=1" />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -132,27 +133,18 @@
     </form>
   </dialog>
 
-  <dialog id="promoSorteoModal" class="promo-video-popup" aria-labelledby="promoSorteoTitle">
-    <div class="promo-video-popup__panel">
-      <button id="closePromoSorteo" class="promo-video-popup__close" type="button" aria-label="Cerrar video">&times;</button>
-      <h2 id="promoSorteoTitle">EVENTO FIN DE AÑO LIPA</h2>
-      <div class="promo-video-popup__video">
-        <video
-          id="promoSorteoPlayer"
-          src="./assets/evento-lipa-bola9.mp4"
-          controls
-          autoplay
-          muted
-          playsinline
-          preload="metadata"
-          aria-label="Video promocional del evento LIPA de bola 9"
-        ></video>
-      </div>
-      <div class="promo-video-popup__actions" aria-label="Accesos del evento">
-        <a class="promo-video-popup__action" href="/torneos/visor.html">GRILLAS</a>
-        <a class="promo-video-popup__action" href="/estadisticas/">ESTADÍSTICAS</a>
-      </div>
-    </div>
+  <dialog id="welcomeFlyerModal" class="welcome-flyer-dialog" aria-labelledby="welcomeFlyerTitle">
+    <section class="welcome-flyer">
+      <header class="welcome-flyer__heading">
+        <h2 id="welcomeFlyerTitle">Torneo Argentino</h2>
+        <button id="closeWelcomeFlyer" class="welcome-flyer__close" type="button" aria-label="Cerrar anuncio">&times;</button>
+      </header>
+      <img class="welcome-flyer__image" src="/assets/flyer-torneo-argentino-2026.jpg" width="1080" height="1333" alt="Torneo Argentino de Primera, Segunda y Tercera, más Gran Prix. El Trébol, Moreno. Del 5 al 8 de diciembre de 2026, desde las 10 hs.">
+      <nav class="welcome-flyer__actions" aria-label="Inscripción por WhatsApp">
+        <a href="https://wa.me/5491122434301?text=Hola%21%20vengo%20de%20la%20APP%20de%20LIPA%2C%20me%20quiero%20inscribir%20en%20el%20torneo%20argentino" target="_blank" rel="noopener noreferrer"><span>WhatsApp</span>Facundo Sevillano</a>
+        <a href="https://wa.me/5491134039235?text=Hola%21%20vengo%20de%20la%20APP%20de%20LIPA%2C%20me%20quiero%20inscribir%20en%20el%20torneo%20argentino" target="_blank" rel="noopener noreferrer"><span>WhatsApp</span>Beto Gigena</a>
+      </nav>
+    </section>
   </dialog>
 
   <dialog id="flyerAldoModal" class="flyer-popup" aria-labelledby="flyerAldoTitle">
@@ -388,7 +380,7 @@
   <script src="./config.js?v=renewable-session-1"></script>
   <script type="module" src="./templates/banner.js" defer></script>
   <script type="module" src="./app.js?v=auth-session-transfer-1" defer></script>
-  <script type="module" src="./index.js?v=auth-session-transfer-1" defer></script>
+  <script type="module" src="./index.js?v=flyer-argentino-1" defer></script>
   <script src="./developer-contact.js?v=20260811-1" defer></script>
 </body>
 </html>
