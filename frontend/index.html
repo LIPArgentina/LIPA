@@ -17,6 +17,7 @@
 
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/index.css?v=evento-bola9-1" />
+  <link rel="stylesheet" href="/mesas-en-vivo.css?v=1" />
   <link rel="stylesheet" href="/anuncios/torneo-argentino.css?v=1" />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
 </head>
@@ -29,6 +30,7 @@
 
     <div class="actions">
       <button id="btnBanner" class="btn btn-outline btn-sm hidden">Banner</button>
+      <button id="btnLiveTablesAdmin" class="btn btn-outline btn-sm hidden" type="button" aria-haspopup="dialog">En vivo</button>
       <a id="btnSorteoAdmin" class="btn btn-outline btn-sm hidden" href="./sorteo/sorteo_admin.html">Sorteo</a>
       <a id="btnConsultas" class="btn btn-outline btn-sm hidden" href="./consultas/consultas.html">Consultas</a>
       <a id="btnJugadoresView" class="btn btn-outline btn-sm hidden" href="./jugadores/jugadores_view.html">Jugadores</a>
@@ -40,6 +42,13 @@
       </div>
     </div>
   </header>
+
+  <nav class="live-tables" aria-label="Transmisiones en vivo">
+    <a class="live-tables__link" data-live-table="5" target="_blank" rel="noopener noreferrer" aria-disabled="true">MESA 5 EN VIVO</a>
+    <a class="live-tables__link" data-live-table="6" target="_blank" rel="noopener noreferrer" aria-disabled="true">MESA 6 EN VIVO</a>
+    <a class="live-tables__link" data-live-table="7" target="_blank" rel="noopener noreferrer" aria-disabled="true">MESA 7 EN VIVO</a>
+    <a class="live-tables__link" data-live-table="8" target="_blank" rel="noopener noreferrer" aria-disabled="true">MESA 8 EN VIVO</a>
+  </nav>
 
   <div id="birthdayTicker" class="birthday-ticker hidden" aria-live="polite">
     <div id="birthdayTickerTrack" class="birthday-ticker__track"></div>
@@ -88,6 +97,26 @@
       <button id="btnLogout" class="btn btn-ghost">Cerrar sesión</button>
     </div>
   </div>
+
+  <dialog id="liveTablesModal" class="modal" aria-labelledby="liveTablesTitle">
+    <form id="liveTablesForm" class="modal__panel">
+      <div class="modal__header"><h3 id="liveTablesTitle">Mesas en vivo</h3></div>
+      <div class="modal__body">
+        <p class="live-tables__help">Pegá el enlace de cada transmisión. Si dejás un campo vacío, el botón de esa mesa queda desactivado.</p>
+        <fieldset id="liveTablesFields" class="live-tables__fields" aria-label="Enlaces de las mesas">
+          <label>Mesa 5 <input class="field__control" name="5" type="url" maxlength="2048" placeholder="https://" /></label>
+          <label>Mesa 6 <input class="field__control" name="6" type="url" maxlength="2048" placeholder="https://" /></label>
+          <label>Mesa 7 <input class="field__control" name="7" type="url" maxlength="2048" placeholder="https://" /></label>
+          <label>Mesa 8 <input class="field__control" name="8" type="url" maxlength="2048" placeholder="https://" /></label>
+        </fieldset>
+        <p id="liveTablesStatus" class="live-tables__status" role="status"></p>
+      </div>
+      <div class="modal__footer">
+        <button id="closeLiveTables" class="btn btn-ghost" type="button">Cerrar</button>
+        <button id="saveLiveTables" class="btn btn-primary" type="submit" disabled>Guardar</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="bannerModal" class="modal">
     <form method="dialog" class="modal__panel" id="bannerForm" autocomplete="off">
@@ -381,6 +410,7 @@
   <script type="module" src="./templates/banner.js" defer></script>
   <script type="module" src="./app.js?v=auth-session-transfer-1" defer></script>
   <script type="module" src="./index.js?v=flyer-argentino-1" defer></script>
+  <script type="module" src="./mesas-en-vivo.js?v=1" defer></script>
   <script src="./developer-contact.js?v=20260811-1" defer></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 const express = require('express');
 const createBannerRouter = require('./banner.routes');
+const createLiveTablesRouter = require('./liveTables.routes');
 const createAdminRouter = require('./admin.routes');
 const createEquiposRouter = require('./equipos.routes');
 const createSalasRouter = require('./salas.routes');
@@ -40,6 +41,7 @@ module.exports = function createApiRouter(deps) {
 
 
   router.use('/', createBannerRouter({ DATA_DIR }));
+  router.use('/', createLiveTablesRouter());
 
 
   router.use('/', createFechasRouter(deps));
