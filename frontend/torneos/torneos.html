@@ -6,7 +6,7 @@
   <title>PRÓXIMOS TORNEOS | Liga de Pool Independiente</title>
   <link rel="icon" href="../logo_liga.png" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet"/>
-  <link rel="stylesheet" href="./torneos.css?v=public-links-1"/>
+  <link rel="stylesheet" href="./torneos.css?v=torneo-argentino-1"/>
 </head>
 <body>
 <div class="container">
@@ -22,7 +22,33 @@
 
   <main class="torneos-page">
     <section id="statusBox" class="status-box" hidden></section>
-    <section id="torneosGrid" class="torneos-grid" aria-label="Próximos torneos"></section>
+    <section id="torneosGrid" class="torneos-grid" aria-label="Próximos torneos">
+      <article id="rodryViewerCard" class="torneo-card rodry-access">
+        <div class="torneo-card__media rodry-flyer">
+          <img src="../assets/rodry-flyer-vivo.png" alt="Flyer del Evento de Fin de Año LIPA">
+        </div>
+        <div class="torneo-card__body">
+          <strong>EVENTO FIN DE AÑO LIPA</strong>
+          <div class="torneo-card__actions" aria-label="Accesos del evento">
+            <a href="./visor.html" class="btn-ver-ubicacion">GRILLAS</a>
+            <a href="../estadisticas/" class="btn-ver-ubicacion">ESTADÍSTICAS</a>
+          </div>
+        </div>
+      </article>
+      <article class="torneo-card" aria-labelledby="torneoArgentinoTitulo">
+        <div class="torneo-card__media argentino-flyer">
+          <img class="torneo-img" data-featured-flyer src="../assets/flyer-torneo-argentino-2026.jpg" width="1080" height="1333" alt="Flyer del Torneo Argentino de Primera, Segunda y Tercera, más Gran Prix" role="button" tabindex="0" title="Tocar para ampliar">
+        </div>
+        <div class="torneo-card__body">
+          <strong id="torneoArgentinoTitulo">TORNEO ARGENTINO</strong>
+          <p class="torneo-card__details">El Trébol, Moreno · Del 5 al 8 de diciembre de 2026 · 10 hs</p>
+          <div class="torneo-card__actions" role="group" aria-label="Inscripción por WhatsApp">
+            <a class="btn-contacto" href="https://wa.me/5491122434301?text=Hola%21%20vengo%20de%20la%20APP%20de%20LIPA%2C%20me%20quiero%20inscribir%20en%20el%20torneo%20argentino">WhatsApp Facundo</a>
+            <a class="btn-contacto" href="https://wa.me/5491134039235?text=Hola%21%20vengo%20de%20la%20APP%20de%20LIPA%2C%20me%20quiero%20inscribir%20en%20el%20torneo%20argentino">WhatsApp Beto</a>
+          </div>
+        </div>
+      </article>
+    </section>
   </main>
 </div>
 
@@ -32,7 +58,6 @@
 </div>
 
 <script src="../config.js?v=rodry-1"></script>
-<script src="./torneos.js" defer></script>
-<script src="./visor-card.js?v=public-links-1" defer></script>
+<script src="./torneos.js?v=torneo-argentino-1" defer></script>
 </body>
 </html>

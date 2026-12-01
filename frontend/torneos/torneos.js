@@ -192,7 +192,7 @@
 
   function render(torneos){
     if (!grid) return;
-    grid.innerHTML = '';
+    grid.querySelectorAll('[data-room-tournament]').forEach(card => card.remove());
 
     if (!torneos.length) {
       setStatus('No hay torneos próximos cargados por las salas.', 'error');
@@ -204,6 +204,7 @@
       const imageUrl = apiUrl(torneo.mediaUrl);
       const card = document.createElement('article');
       card.className = 'torneo-card';
+      card.dataset.roomTournament = '';
       card.innerHTML = `
         <div class="torneo-card__media">
           <img class="torneo-img" alt="Torneo de ${escapeHtml(torneo.sala || 'sala')}" data-src="${escapeHtml(imageUrl)}" loading="lazy" role="button" tabindex="0" title="Tocar para ampliar">
@@ -256,6 +257,7 @@
     }
   }
 
+  grid?.querySelectorAll('[data-featured-flyer]').forEach(wireImageLightbox);
   lightboxClose?.addEventListener('click', closeImageLightbox);
   lightbox?.addEventListener('click', (ev) => {
     if (ev.target === lightbox) closeImageLightbox();
