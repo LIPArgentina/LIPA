@@ -44,7 +44,7 @@ window.LipaColumnSearch=(()=>{
       })[0]?.match;
   }
   if(typeof module==='object'&&module.exports){module.exports={latest,normalize};return;}
-  let context,form,input,list,table,output,previousCategory;
+  let context,form,input,list,table,output,previousCategory,tableSignature;
   function jump(match){
     if(!match){output.textContent='No hay un partido disponible.';return;}
     document.querySelectorAll('.waiting-target').forEach(n=>n.classList.remove('waiting-target'));
@@ -69,12 +69,14 @@ window.LipaColumnSearch=(()=>{
       table.addEventListener('change',()=>jump(context.state.matches.find(m=>m.id===table.value)));
     }
     if(previousCategory!==next.category){input.value='';output.textContent='';list.replaceChildren();previousCategory=next.category;}
-    const selected=table.value;
-    table.replaceChildren(new Option('Elegir mesa',''));
     const playing=next.state.matches.filter(m=>!m.winner&&next.data.timings?.[m.id]?.status==='playing');
-    playing.map(m=>({m,place:next.data.assignments?.[m.id]||next.data.occupied?.find(t=>t.matchId===m.id&&t.category===next.category)})).filter(x=>x.place?.mesa)
+    const locations=playing.map(m=>({m,place:next.data.occupied?.find(t=>t.matchId===m.id&&t.category===next.category)||next.data.timings?.[m.id]?.table||next.data.assignments?.[m.id]})).filter(x=>x.place?.mesa)
       .sort((a,b)=>a.place.mesa-b.place.mesa||String(a.place.piso).localeCompare(String(b.place.piso)))
-      .forEach(({m,place})=>table.add(new Option('Mesa '+place.mesa+' · '+place.piso,m.id)));
+      ;
+    const signature=JSON.stringify([next.category,locations.map(({m,place})=>[m.id,place.mesa,place.piso])]);
+    if(signature===tableSignature)return;tableSignature=signature;
+    const selected=table.value;table.replaceChildren(new Option('Elegir mesa',''));
+    locations.forEach(({m,place})=>table.add(new Option('Mesa '+place.mesa+' · '+place.piso,m.id)));
     table.value=selected;
   };
 })(typeof window==='object'?window:globalThis);
