@@ -94,6 +94,7 @@ const limiter = rateLimit({
 
 
     if (req.method === 'GET') {
+      if (req.path === '/live-tables') return true;
       if (req.path.startsWith('/fixture')) return true;
       if (req.path.startsWith('/llaves')) return true;
       if (req.path.startsWith('/admin/planillas')) return true;

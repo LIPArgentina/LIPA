@@ -13,6 +13,7 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
     { table_number: 7, href: '', label: 'Transmisión principal', visible: false }
   ];
   let writes = 0;
+  let reads = 0;
   let migrated = false;
   const pool = {
     async query(sql, params) {
@@ -22,7 +23,10 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
         migrated = true;
         return { rows: [] };
       }
-      if (sql.startsWith('SELECT')) return { rows: stored };
+      if (sql.startsWith('SELECT')) {
+        reads++;
+        return { rows: stored };
+      }
       assert.equal(params.length, 12);
       writes++;
       stored = [5, 6, 7, 8].map((table, i) => ({
@@ -49,10 +53,12 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
       headers: token ? { authorization: `Bearer ${token}` } : {}
     });
 
-    const initial = await fetch(url);
+    const [initial, repeated] = await Promise.all([fetch(url), fetch(url)]);
     assert.equal(initial.headers.get('cache-control'), 'no-store');
     assert(migrated);
     const original = await initial.json();
+    assert.deepEqual(await repeated.json(), original);
+    assert.equal(reads, 1);
     assert.deepEqual(original.links, { 5: 'https://example.com/anterior', 6: '', 7: '', 8: '' });
     assert.deepEqual(original.tables[5], { href: original.links[5], label: 'CÁMARA 1', visible: true });
     assert.equal(original.tables[6].label, 'CÁMARA 2');
@@ -84,6 +90,7 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
     assert.equal(saved.tables[8].label, 'CÁMARA 4');
     assert.deepEqual(saved.tables[7], original.tables[7]);
     const publicData = await (await fetch(url)).json();
+    assert.equal(reads, 1);
     assert.deepEqual(publicData.tables[5], { ...saved.tables[5], href: '' });
     assert.equal(publicData.links[5], '');
     assert.deepEqual(await (await getAdmin(admin)).json(), saved);

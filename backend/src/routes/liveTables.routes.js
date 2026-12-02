@@ -4,6 +4,7 @@ const { requireAdmin } = require('../middleware/auth');
 const TABLES = [5, 6, 7, 8];
 const MAX_URL_LENGTH = 2048;
 const MAX_LABEL_LENGTH = 60;
+const PUBLIC_CACHE_MS = 3000;
 
 function cameraLabel(table, label) {
   return !label || label === `MESA ${table} EN VIVO` ? `CÁMARA ${table - 4}` : label;
@@ -49,6 +50,8 @@ function responseFor(tables, admin) {
 module.exports = function createLiveTablesRouter({ pool = require('../../db') } = {}) {
   const router = express.Router();
   let storageReady;
+  let publicCache = null;
+  let publicLoad = null;
 
   function ensureStorage() {
     storageReady ||= pool.query(`
@@ -67,22 +70,45 @@ module.exports = function createLiveTablesRouter({ pool = require('../../db') } 
     return storageReady;
   }
 
+  async function loadStoredTables() {
+    await ensureStorage();
+    const { rows } = await pool.query('SELECT table_number, href, label, visible FROM home_live_table_links');
+    const saved = new Map(rows.map(row => [Number(row.table_number), row]));
+    return Object.fromEntries(TABLES.map(table => {
+      const row = saved.get(table);
+      return [table, {
+        href: row?.href || '',
+        label: cameraLabel(table, row?.label),
+        visible: row?.visible !== false
+      }];
+    }));
+  }
+
+  function cachePublic(data) {
+    publicCache = { data, until: Date.now() + PUBLIC_CACHE_MS };
+  }
+
+  function loadPublicTables() {
+    if (publicCache?.until > Date.now()) return publicCache.data;
+    if (publicLoad) return publicLoad;
+    const pending = loadStoredTables().then(tables => {
+      // A save can replace the snapshot while this SELECT is in progress.
+      if (publicLoad !== pending && publicCache) return publicCache.data;
+      const data = responseFor(tables, false);
+      cachePublic(data);
+      return data;
+    }).finally(() => {
+      if (publicLoad === pending) publicLoad = null;
+    });
+    publicLoad = pending;
+    return pending;
+  }
+
   function readTables(admin) {
     return async (_req, res) => {
       res.set('Cache-Control', 'no-store');
       try {
-        await ensureStorage();
-        const { rows } = await pool.query('SELECT table_number, href, label, visible FROM home_live_table_links');
-        const saved = new Map(rows.map(row => [Number(row.table_number), row]));
-        const tables = Object.fromEntries(TABLES.map(table => {
-          const row = saved.get(table);
-          return [table, {
-            href: row?.href || '',
-            label: cameraLabel(table, row?.label),
-            visible: row?.visible !== false
-          }];
-        }));
-        return res.json(responseFor(tables, admin));
+        return res.json(admin ? responseFor(await loadStoredTables(), true) : await loadPublicTables());
       } catch (error) {
         console.error('GET /api/live-tables', error);
         return res.status(500).json({ ok: false, error: 'No se pudieron cargar los enlaces de las cámaras.' });
@@ -110,6 +136,8 @@ module.exports = function createLiveTablesRouter({ pool = require('../../db') } 
         ON CONFLICT (table_number) DO UPDATE SET
           href = EXCLUDED.href, label = EXCLUDED.label, visible = EXCLUDED.visible
       `, TABLES.flatMap(table => [tables[table].href, tables[table].label, tables[table].visible]));
+      publicLoad = null;
+      cachePublic(responseFor(tables, false));
       return res.json(responseFor(tables, true));
     } catch (error) {
       console.error('PUT /api/live-tables', error);

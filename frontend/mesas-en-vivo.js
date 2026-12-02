@@ -1,5 +1,7 @@
 import { apiFetch } from './api.js';
 
+const PUBLIC_REFRESH_MS = 10_000;
+const PUBLIC_TIMEOUT_MS = 8_000;
 const tableButtons = [...document.querySelectorAll('[data-live-table]')];
 const liveTables = document.getElementById('liveTables');
 const editButton = document.getElementById('btnLiveTablesAdmin');
@@ -15,7 +17,8 @@ const rows = [...fields.querySelectorAll('[data-live-table-fields]')].map(row =>
   href: row.querySelector('[data-live-href]'),
   visible: row.querySelector('[data-live-visible]')
 }));
-let lastLoad = 0;
+let savedRevision = 0;
+let refreshing = false;
 let saving = false;
 
 function isAdmin() {
@@ -31,7 +34,8 @@ function renderTables(tables) {
   for (const button of tableButtons) {
     const table = button.dataset.liveTable;
     const { label, href, visible } = tables[table] || {};
-    button.textContent = cameraLabel(table, label);
+    const caption = cameraLabel(table, label);
+    if (button.textContent !== caption) button.textContent = caption;
     button.hidden = visible === false;
     let url;
     try {
@@ -74,13 +78,24 @@ async function requestTables(path, options = {}) {
   throw new Error(body?.error || 'No se pudo consultar la configuración. Intentá nuevamente.');
 }
 
-async function loadTables(admin = false) {
-  const load = ++lastLoad;
-  const tables = admin
-    ? await requestTables('/api/live-tables/admin')
-    : await requestTables('/api/live-tables', { credentials: 'omit' });
-  if (load === lastLoad) renderTables(tables);
-  return tables;
+async function refreshPublicTables() {
+  if (document.hidden || refreshing || saving) return;
+  const revision = savedRevision;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), PUBLIC_TIMEOUT_MS);
+  refreshing = true;
+  try {
+    const tables = await requestTables('/api/live-tables', {
+      credentials: 'omit',
+      signal: controller.signal
+    });
+    if (!saving && savedRevision === revision) renderTables(tables);
+  } catch (_) {
+    // Keep the last known buttons until the next successful read.
+  } finally {
+    window.clearTimeout(timeout);
+    refreshing = false;
+  }
 }
 
 function setStatus(message, kind = '') {
@@ -103,7 +118,7 @@ editButton.addEventListener('click', async () => {
   dialog.showModal();
 
   try {
-    const tables = await loadTables(true);
+    const tables = await requestTables('/api/live-tables/admin');
     if (!dialog.open || !isAdmin()) return;
     populate(tables);
     fields.disabled = false;
@@ -133,7 +148,7 @@ form.addEventListener('submit', async event => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tables })
     });
-    lastLoad++;
+    savedRevision++;
     renderTables(saved);
     populate(saved);
     setStatus('Configuración guardada.', 'success');
@@ -149,4 +164,8 @@ for (const event of ['storage', 'login:success', 'logout:success', 'lpi:session-
   window.addEventListener(event, syncAdminButton);
 }
 syncAdminButton();
-loadTables().catch(error => console.warn('Cámaras en vivo:', error.message));
+refreshPublicTables();
+window.setInterval(refreshPublicTables, PUBLIC_REFRESH_MS);
+window.addEventListener('online', refreshPublicTables);
+window.addEventListener('pageshow', event => { if (event.persisted) refreshPublicTables(); });
+document.addEventListener('visibilitychange', refreshPublicTables);
