@@ -42,3 +42,16 @@ dialog.player-preview{position:fixed;inset:auto;margin:0;width:min(340px,calc(10
 .waiting-target{box-shadow:0 0 0 3px #ffd245,0 0 20px #ffd245}
 .topbar{position:sticky;top:0;z-index:100;background:#0d0f13f5;box-shadow:0 8px 18px #0007;backdrop-filter:blur(10px)}
 .toolbar{top:var(--tournament-header-height,73px)}
+/* Organizer navigation stays available while following any round. */
+body:not([data-viewer]) .topbar .tabs{width:auto;margin-left:auto}
+body:not([data-viewer]) .toolbar{justify-content:flex-end;gap:8px}
+body:not([data-viewer]) #publication{padding:0;min-height:0;margin-right:auto;gap:7px}
+body:not([data-viewer]) #publicationStatus{display:none}
+.tournament-search{position:sticky;top:calc(var(--tournament-header-height,73px) + var(--tournament-toolbar-height,57px));z-index:19;background:#10141bf5;padding:8px 10px;border-bottom:1px solid #75612c;box-shadow:0 5px 10px #0005}
+.global-player-search{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+.global-player-search label{display:flex;flex-direction:column;gap:4px;color:#f4d77b;font-size:11px}
+.global-player-search input{width:min(310px,65vw)}
+.global-player-search input,.global-player-search select,.global-player-search button{height:33px;border:1px solid #74612b;border-radius:7px;background:#11141b;color:#fff0bf;padding:5px 9px;font:600 12px Montserrat,system-ui,sans-serif}
+.global-player-search output{font-size:11px;align-self:center;color:#d9c98c}
+body:not([data-viewer]) .match{scroll-margin-top:240px}
+@media(max-width:760px){body:not([data-viewer]) .view-controls{width:auto}body:not([data-viewer]) .toolbar{gap:5px}.global-player-search{gap:6px}.topbar .tabs button{padding:9px 12px}}

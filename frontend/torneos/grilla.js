@@ -13,14 +13,18 @@
     if('ResizeObserver' in window)new ResizeObserver(syncHeaderHeight).observe(topbar);
     else window.addEventListener('resize',syncHeaderHeight);
   }
+  if(!viewer&&'ResizeObserver' in window)new ResizeObserver(()=>document.documentElement.style.setProperty('--tournament-toolbar-height',$('.toolbar').getBoundingClientRect().height+'px')).observe($('.toolbar'));
   const API = String(window.APP_CONFIG?.API_BASE_URL || '').replace(/\/+$/, '');
   const requestedCategory=new URLSearchParams(location.search).get('categoria');
   const availableCategories=[...document.querySelectorAll('[data-category]')].map(tab=>tab.dataset.category);
-  let category=availableCategories.includes(requestedCategory)?requestedCategory:'segunda', data=null, state=null, pending=null, saving=false, requestId=0, conflicted=false;
+  let rememberedCategory;try{rememberedCategory=localStorage.getItem('lipa.bracket.category');}catch(_){}
+  let category=availableCategories.includes(requestedCategory)?requestedCategory:availableCategories.includes(rememberedCategory)?rememberedCategory:'segunda', data=null, state=null, pending=null, saving=false, requestId=0, conflicted=false;
   let view='double', zoom=1, fitBoards=false;
   try { view=localStorage.getItem('lipa.bracket.view') || 'double'; } catch (_) {}
   if(!['simple','double'].includes(view)) view='double';
   document.querySelectorAll('[data-category]').forEach(tab=>tab.setAttribute('aria-selected',String(tab.dataset.category===category)));
+  $('#bracketPanel').setAttribute('aria-labelledby','tab-'+category);
+  try{localStorage.setItem('lipa.bracket.category',category);}catch(_){}
   const dimensions=[];
   async function api(method, body, suffix='') {
     if(viewer){
@@ -176,6 +180,7 @@
       grid.timings=info.timings||{};grid.timeOffset=info.serverTime?info.serverTime-Date.now():0;
       for(const node of document.querySelectorAll('article[data-match-id]'))LipaMatchClock.paint(node,grid.timings[node.dataset.matchId],info.serverTime?info.serverTime-Date.now():0);
       grid.assignments=info.assignments;
+      window.LipaTournamentSearch?.({container:$('#tournamentSearch'),state,data,category});
       grid.backupDate=info.backupDate;grid.published=info.published;updatePublication();
       if(JSON.stringify([grid.occupied,grid.present,grid.enabledTables])!==JSON.stringify([info.occupied,info.present,info.enabledTables])){
         grid.occupied=info.occupied;grid.present=info.present;grid.enabledTables=info.enabledTables;syncRoomControls();
@@ -388,7 +393,7 @@
     updatePublication();
     if(!data || !state)return;
     dimensions.length=0;
-    $('#viewToggle').textContent=`VISUALIZACIÓN · ${view==='double'?'DOBLE':'SIMPLE'}`;
+    $('#viewToggle').textContent=`VER ${view==='double'?'SIMPLE':'DOBLE'}`;
     $('#viewToggle').setAttribute('aria-label',`Visualización ${view==='double'?'doble':'simple'}. Cambiar a ${view==='double'?'simple':'doble'}`);
     $('#mainSection h2').textContent=state.groups?.length?'Fase de grupos':'Llave de ganadores';
     $('#mainSection .section-heading small').textContent=state.groups?.length?state.groups.length+' GRUPOS · 4 CLASIFICADOS POR GRUPO':'PRIMERAS DOS RONDAS';
@@ -396,10 +401,7 @@
     $('#repSection').hidden=Boolean(state.groups?.length)||!state.rep.length;
     if(!state.groups?.length&&state.rep.length)renderBoard(state.rep,'#repBoard','#repFrame',true);
     renderBoard(state.knockout,'#finalBoard','#finalFrame');
-    if(!viewer)for(const [section,board,title] of [['#mainSection','#mainBoard','fase de grupos'],['#finalSection','#finalBoard','eliminación directa']]){
-      const heading=$(section+' .section-heading');heading.querySelector('.column-search')?.remove();
-      heading.append(LipaColumnSearch([$(board)],title,[category,data.drawRevision,section].join('/')));
-    }
+    if(!viewer)window.LipaTournamentSearch?.({container:$('#tournamentSearch'),state,data,category});
     $('#byeNote').textContent='Segunda oportunidad para quienes pierden en las primeras dos rondas. Sus ganadores se unen a los invictos en la eliminación directa. Los WO dan pase automático.';
     const realCount=data.players.filter(p=>p.id!==null).length;
     $('#mainSection .badge').textContent=`${realCount} jugadores · ${state.bracketSize-realCount} pases automáticos`;
@@ -544,6 +546,8 @@
   }
   document.querySelectorAll('[data-category]').forEach(button=>button.addEventListener('click',()=>{
     if(pending || saving)return;category=button.dataset.category;
+    try{localStorage.setItem('lipa.bracket.category',category);}catch(_){}
+    const url=new URL(location.href);url.searchParams.set('categoria',category);url.searchParams.delete('partido');history.replaceState(null,'',url);
     document.querySelectorAll('[data-category]').forEach(tab=>tab.setAttribute('aria-selected',String(tab===button)));
     $('#bracketPanel').setAttribute('aria-labelledby',button.id);load();
   }));
