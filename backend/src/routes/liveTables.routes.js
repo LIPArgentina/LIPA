@@ -3,26 +3,46 @@ const { requireAdmin } = require('../middleware/auth');
 
 const TABLES = [5, 6, 7, 8];
 const MAX_URL_LENGTH = 2048;
+const MAX_LABEL_LENGTH = 60;
 
-function readLinks(input) {
+function defaultLabel(table) {
+  return `MESA ${table} EN VIVO`;
+}
+
+function readSettings(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== TABLES.length) {
-    throw new Error('Completá los cuatro campos de las mesas 5 a 8. Podés dejarlos vacíos.');
+    throw new Error('Recargá la portada antes de guardar la configuración de las mesas.');
   }
 
   return Object.fromEntries(TABLES.map(table => {
-    const value = Object.hasOwn(input, table) ? input[table] : null;
-    if (typeof value === 'string') {
-      const href = value.trim();
-      if (!href) return [table, ''];
-      if (href.length <= MAX_URL_LENGTH && /^https?:\/\//i.test(href) && !/[\s\\]/.test(href)) {
-        try {
-          const url = new URL(href);
-          if (url.hostname && !url.username && !url.password) return [table, url.href];
-        } catch (_) {}
-      }
+    const item = Object.hasOwn(input, table) ? input[table] : null;
+    if (!item || typeof item.label !== 'string' || typeof item.visible !== 'boolean') {
+      throw new Error(`Mesa ${table}: revisá el nombre y la visibilidad.`);
+    }
+    const label = item.label.trim() || defaultLabel(table);
+    if (label.length > MAX_LABEL_LENGTH || /[\u0000-\u001f\u007f]/.test(label)) {
+      throw new Error(`Mesa ${table}: usá un nombre de hasta ${MAX_LABEL_LENGTH} caracteres.`);
+    }
+
+    const href = typeof item.href === 'string' ? item.href.trim() : null;
+    if (href === '') return [table, { label, visible: item.visible, href }];
+    if (href && href.length <= MAX_URL_LENGTH && /^https?:\/\//i.test(href) && !/[\s\\]/.test(href)) {
+      try {
+        const url = new URL(href);
+        if (url.hostname && !url.username && !url.password) return [table, { label, visible: item.visible, href: url.href }];
+      } catch (_) {}
     }
     throw new Error(`Mesa ${table}: pegá un enlace completo que empiece con https:// o http://, o dejá el campo vacío.`);
   }));
+}
+
+function responseFor(tables, admin) {
+  const items = Object.fromEntries(TABLES.map(table => {
+    const item = tables[table];
+    return [table, admin || item.visible ? item : { ...item, href: '' }];
+  }));
+  const links = Object.fromEntries(TABLES.map(table => [table, items[table].href]));
+  return { ok: true, tables: items, links };
 }
 
 module.exports = function createLiveTablesRouter({ pool = require('../../db') } = {}) {
@@ -35,32 +55,48 @@ module.exports = function createLiveTablesRouter({ pool = require('../../db') } 
         table_number SMALLINT PRIMARY KEY CHECK (table_number BETWEEN 5 AND 8),
         href TEXT NOT NULL DEFAULT ''
       )
-    `).catch(error => {
+    `).then(() => pool.query(`
+      ALTER TABLE home_live_table_links
+        ADD COLUMN IF NOT EXISTS label TEXT NOT NULL DEFAULT '',
+        ADD COLUMN IF NOT EXISTS visible BOOLEAN NOT NULL DEFAULT TRUE
+    `)).catch(error => {
       storageReady = null;
       throw error;
     });
     return storageReady;
   }
 
-  router.get('/live-tables', async (_req, res) => {
-    res.set('Cache-Control', 'no-store');
-    try {
-      await ensureStorage();
-      const { rows } = await pool.query('SELECT table_number, href FROM home_live_table_links');
-      const saved = new Map(rows.map(row => [Number(row.table_number), row.href]));
-      const links = Object.fromEntries(TABLES.map(table => [table, saved.get(table) || '']));
-      return res.json({ ok: true, links });
-    } catch (error) {
-      console.error('GET /api/live-tables', error);
-      return res.status(500).json({ ok: false, error: 'No se pudieron cargar los enlaces de las mesas.' });
-    }
-  });
+  function readTables(admin) {
+    return async (_req, res) => {
+      res.set('Cache-Control', 'no-store');
+      try {
+        await ensureStorage();
+        const { rows } = await pool.query('SELECT table_number, href, label, visible FROM home_live_table_links');
+        const saved = new Map(rows.map(row => [Number(row.table_number), row]));
+        const tables = Object.fromEntries(TABLES.map(table => {
+          const row = saved.get(table);
+          return [table, {
+            href: row?.href || '',
+            label: row?.label || defaultLabel(table),
+            visible: row?.visible !== false
+          }];
+        }));
+        return res.json(responseFor(tables, admin));
+      } catch (error) {
+        console.error('GET /api/live-tables', error);
+        return res.status(500).json({ ok: false, error: 'No se pudieron cargar los enlaces de las mesas.' });
+      }
+    };
+  }
+
+  router.get('/live-tables', readTables(false));
+  router.get('/live-tables/admin', requireAdmin, readTables(true));
 
   router.put('/live-tables', requireAdmin, async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    let links;
+    let tables;
     try {
-      links = readLinks(req.body?.links);
+      tables = readSettings(req.body?.tables);
     } catch (error) {
       return res.status(400).json({ ok: false, error: error.message });
     }
@@ -68,11 +104,12 @@ module.exports = function createLiveTablesRouter({ pool = require('../../db') } 
     try {
       await ensureStorage();
       await pool.query(`
-        INSERT INTO home_live_table_links (table_number, href)
-        VALUES (5, $1), (6, $2), (7, $3), (8, $4)
-        ON CONFLICT (table_number) DO UPDATE SET href = EXCLUDED.href
-      `, TABLES.map(table => links[table]));
-      return res.json({ ok: true, links });
+        INSERT INTO home_live_table_links (table_number, href, label, visible)
+        VALUES (5, $1, $2, $3), (6, $4, $5, $6), (7, $7, $8, $9), (8, $10, $11, $12)
+        ON CONFLICT (table_number) DO UPDATE SET
+          href = EXCLUDED.href, label = EXCLUDED.label, visible = EXCLUDED.visible
+      `, TABLES.flatMap(table => [tables[table].href, tables[table].label, tables[table].visible]));
+      return res.json(responseFor(tables, true));
     } catch (error) {
       console.error('PUT /api/live-tables', error);
       return res.status(500).json({ ok: false, error: 'No se pudieron guardar los enlaces de las mesas.' });

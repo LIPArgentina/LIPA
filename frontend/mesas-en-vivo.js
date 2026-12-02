@@ -1,6 +1,7 @@
 import { apiFetch } from './api.js';
 
 const tableButtons = [...document.querySelectorAll('[data-live-table]')];
+const liveTables = document.getElementById('liveTables');
 const editButton = document.getElementById('btnLiveTablesAdmin');
 const dialog = document.getElementById('liveTablesModal');
 const form = document.getElementById('liveTablesForm');
@@ -8,6 +9,12 @@ const fields = document.getElementById('liveTablesFields');
 const closeButton = document.getElementById('closeLiveTables');
 const saveButton = document.getElementById('saveLiveTables');
 const status = document.getElementById('liveTablesStatus');
+const rows = [...fields.querySelectorAll('[data-live-table-fields]')].map(row => ({
+  table: row.dataset.liveTableFields,
+  label: row.querySelector('[data-live-label]'),
+  href: row.querySelector('[data-live-href]'),
+  visible: row.querySelector('[data-live-visible]')
+}));
 let lastLoad = 0;
 let saving = false;
 
@@ -16,13 +23,18 @@ function isAdmin() {
   return Boolean(session?.token && session.role === 'admin');
 }
 
-function renderLinks(links) {
+function renderTables(tables) {
   for (const button of tableButtons) {
-    const href = links[button.dataset.liveTable];
+    const table = button.dataset.liveTable;
+    const { label, href, visible } = tables[table] || {};
+    button.textContent = label || `MESA ${table} EN VIVO`;
+    button.hidden = visible === false;
     let url;
     try {
-      const parsed = new URL(href);
-      if (['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password) url = parsed;
+      if (!button.hidden && href) {
+        const parsed = new URL(href);
+        if (['https:', 'http:'].includes(parsed.protocol) && !parsed.username && !parsed.password) url = parsed;
+      }
     } catch (_) {}
 
     if (url) {
@@ -35,23 +47,36 @@ function renderLinks(links) {
       button.title = 'Sin transmisión disponible';
     }
   }
+  liveTables.hidden = tableButtons.every(button => button.hidden);
 }
 
-async function requestLinks(options) {
-  const response = await apiFetch('/api/live-tables', { cache: 'no-store', ...options });
-  const body = await response.json().catch(() => null);
-  if (!response.ok || !body?.ok || !body.links) {
-    if (response.status === 401 || response.status === 403) throw new Error('Necesitás una sesión de administrador para guardar los enlaces.');
-    throw new Error(body?.error || 'No se pudieron consultar los enlaces. Intentá nuevamente.');
+function populate(tables) {
+  for (const row of rows) {
+    const item = tables[row.table];
+    row.label.value = item.label;
+    row.href.value = item.href;
+    row.visible.checked = item.visible;
   }
-  return body.links;
 }
 
-async function loadLinks() {
+async function requestTables(path, options = {}) {
+  const response = await apiFetch(path, { cache: 'no-store', ...options });
+  const body = await response.json().catch(() => null);
+  if (response.ok && body?.ok && body.tables) return body.tables;
+  if (response.ok && body?.ok && body.links && path === '/api/live-tables' && !options.method) {
+    return Object.fromEntries(Object.entries(body.links).map(([table, href]) => [table, { href, visible: true }]));
+  }
+  if (response.status === 401 || response.status === 403) throw new Error('Necesitás una sesión de administrador para cambiar las mesas.');
+  throw new Error(body?.error || 'No se pudo consultar la configuración. Intentá nuevamente.');
+}
+
+async function loadTables(admin = false) {
   const load = ++lastLoad;
-  const links = await requestLinks({ credentials: 'omit' });
-  if (load === lastLoad) renderLinks(links);
-  return links;
+  const tables = admin
+    ? await requestTables('/api/live-tables/admin')
+    : await requestTables('/api/live-tables', { credentials: 'omit' });
+  if (load === lastLoad) renderTables(tables);
+  return tables;
 }
 
 function setStatus(message, kind = '') {
@@ -70,13 +95,13 @@ editButton.addEventListener('click', async () => {
   if (!isAdmin() || dialog.open) return;
   fields.disabled = true;
   saveButton.disabled = true;
-  setStatus('Cargando enlaces…');
+  setStatus('Cargando mesas…');
   dialog.showModal();
 
   try {
-    const links = await loadLinks();
+    const tables = await loadTables(true);
     if (!dialog.open || !isAdmin()) return;
-    for (const input of fields.querySelectorAll('input')) input.value = links[input.name] || '';
+    populate(tables);
     fields.disabled = false;
     saveButton.disabled = false;
     setStatus('');
@@ -90,20 +115,24 @@ dialog.addEventListener('cancel', event => { if (saving) event.preventDefault();
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (saveButton.disabled || saving || !isAdmin()) return;
-  const links = Object.fromEntries([...fields.querySelectorAll('input')].map(input => [input.name, input.value.trim()]));
+  const tables = Object.fromEntries(rows.map(row => [row.table, {
+    label: row.label.value.trim(),
+    href: row.href.value.trim(),
+    visible: row.visible.checked
+  }]));
   saving = true;
   fields.disabled = saveButton.disabled = closeButton.disabled = true;
   setStatus('Guardando…');
   try {
-    const saved = await requestLinks({
+    const saved = await requestTables('/api/live-tables', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ links })
+      body: JSON.stringify({ tables })
     });
     lastLoad++;
-    renderLinks(saved);
-    for (const input of fields.querySelectorAll('input')) input.value = saved[input.name] || '';
-    setStatus('Enlaces guardados.', 'success');
+    renderTables(saved);
+    populate(saved);
+    setStatus('Configuración guardada.', 'success');
   } catch (error) {
     setStatus(error.message, 'error');
   } finally {
@@ -116,4 +145,4 @@ for (const event of ['storage', 'login:success', 'logout:success', 'lpi:session-
   window.addEventListener(event, syncAdminButton);
 }
 syncAdminButton();
-loadLinks().catch(error => console.warn('Mesas en vivo:', error.message));
+loadTables().catch(error => console.warn('Mesas en vivo:', error.message));
