@@ -5,23 +5,24 @@ const TABLES = [5, 6, 7, 8];
 const MAX_URL_LENGTH = 2048;
 const MAX_LABEL_LENGTH = 60;
 
-function defaultLabel(table) {
-  return `MESA ${table} EN VIVO`;
+function cameraLabel(table, label) {
+  return !label || label === `MESA ${table} EN VIVO` ? `CÁMARA ${table - 4}` : label;
 }
 
 function readSettings(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input) || Object.keys(input).length !== TABLES.length) {
-    throw new Error('Recargá la portada antes de guardar la configuración de las mesas.');
+    throw new Error('Recargá la portada antes de guardar la configuración de las cámaras.');
   }
 
   return Object.fromEntries(TABLES.map(table => {
     const item = Object.hasOwn(input, table) ? input[table] : null;
+    const camera = `Cámara ${table - 4}`;
     if (!item || typeof item.label !== 'string' || typeof item.visible !== 'boolean') {
-      throw new Error(`Mesa ${table}: revisá el nombre y la visibilidad.`);
+      throw new Error(`${camera}: revisá el nombre y la visibilidad.`);
     }
-    const label = item.label.trim() || defaultLabel(table);
+    const label = cameraLabel(table, item.label.trim());
     if (label.length > MAX_LABEL_LENGTH || /[\u0000-\u001f\u007f]/.test(label)) {
-      throw new Error(`Mesa ${table}: usá un nombre de hasta ${MAX_LABEL_LENGTH} caracteres.`);
+      throw new Error(`${camera}: usá un nombre de hasta ${MAX_LABEL_LENGTH} caracteres.`);
     }
 
     const href = typeof item.href === 'string' ? item.href.trim() : null;
@@ -32,7 +33,7 @@ function readSettings(input) {
         if (url.hostname && !url.username && !url.password) return [table, { label, visible: item.visible, href: url.href }];
       } catch (_) {}
     }
-    throw new Error(`Mesa ${table}: pegá un enlace completo que empiece con https:// o http://, o dejá el campo vacío.`);
+    throw new Error(`${camera}: pegá un enlace completo que empiece con https:// o http://, o dejá el campo vacío.`);
   }));
 }
 
@@ -77,14 +78,14 @@ module.exports = function createLiveTablesRouter({ pool = require('../../db') } 
           const row = saved.get(table);
           return [table, {
             href: row?.href || '',
-            label: row?.label || defaultLabel(table),
+            label: cameraLabel(table, row?.label),
             visible: row?.visible !== false
           }];
         }));
         return res.json(responseFor(tables, admin));
       } catch (error) {
         console.error('GET /api/live-tables', error);
-        return res.status(500).json({ ok: false, error: 'No se pudieron cargar los enlaces de las mesas.' });
+        return res.status(500).json({ ok: false, error: 'No se pudieron cargar los enlaces de las cámaras.' });
       }
     };
   }
@@ -112,7 +113,7 @@ module.exports = function createLiveTablesRouter({ pool = require('../../db') } 
       return res.json(responseFor(tables, true));
     } catch (error) {
       console.error('PUT /api/live-tables', error);
-      return res.status(500).json({ ok: false, error: 'No se pudieron guardar los enlaces de las mesas.' });
+      return res.status(500).json({ ok: false, error: 'No se pudieron guardar los enlaces de las cámaras.' });
     }
   });
 

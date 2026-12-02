@@ -4,11 +4,14 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const createLiveTablesRouter = require('../src/routes/liveTables.routes');
 
-test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar las mesas solo como admin', async () => {
+test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar las cámaras solo como admin', async () => {
   const secret = 'live-tables-test-only';
   const oldSecret = process.env.JWT_SECRET;
   process.env.JWT_SECRET = secret;
-  let stored = [{ table_number: 5, href: 'https://example.com/anterior' }];
+  let stored = [
+    { table_number: 5, href: 'https://example.com/anterior', label: 'MESA 5 EN VIVO' },
+    { table_number: 7, href: '', label: 'Transmisión principal', visible: false }
+  ];
   let writes = 0;
   let migrated = false;
   const pool = {
@@ -51,7 +54,9 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
     assert(migrated);
     const original = await initial.json();
     assert.deepEqual(original.links, { 5: 'https://example.com/anterior', 6: '', 7: '', 8: '' });
-    assert.deepEqual(original.tables[5], { href: original.links[5], label: 'MESA 5 EN VIVO', visible: true });
+    assert.deepEqual(original.tables[5], { href: original.links[5], label: 'CÁMARA 1', visible: true });
+    assert.equal(original.tables[6].label, 'CÁMARA 2');
+    assert.deepEqual(original.tables[7], { href: '', label: 'Transmisión principal', visible: false });
     const tables = original.tables;
     assert.equal((await getAdmin()).status, 401);
     assert.equal((await getAdmin(team)).status, 403);
@@ -76,7 +81,8 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
     assert.equal(save.status, 200);
     const saved = await save.json();
     assert.deepEqual(saved.tables[5], { label: 'FINAL EN VIVO', visible: false, href: original.links[5] });
-    assert.equal(saved.tables[8].label, 'MESA 8 EN VIVO');
+    assert.equal(saved.tables[8].label, 'CÁMARA 4');
+    assert.deepEqual(saved.tables[7], original.tables[7]);
     const publicData = await (await fetch(url)).json();
     assert.deepEqual(publicData.tables[5], { ...saved.tables[5], href: '' });
     assert.equal(publicData.links[5], '');

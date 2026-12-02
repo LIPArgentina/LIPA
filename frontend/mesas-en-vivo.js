@@ -23,11 +23,15 @@ function isAdmin() {
   return Boolean(session?.token && session.role === 'admin');
 }
 
+function cameraLabel(table, label) {
+  return !label || label === `MESA ${table} EN VIVO` ? `CÁMARA ${Number(table) - 4}` : label;
+}
+
 function renderTables(tables) {
   for (const button of tableButtons) {
     const table = button.dataset.liveTable;
     const { label, href, visible } = tables[table] || {};
-    button.textContent = label || `MESA ${table} EN VIVO`;
+    button.textContent = cameraLabel(table, label);
     button.hidden = visible === false;
     let url;
     try {
@@ -53,7 +57,7 @@ function renderTables(tables) {
 function populate(tables) {
   for (const row of rows) {
     const item = tables[row.table];
-    row.label.value = item.label;
+    row.label.value = cameraLabel(row.table, item.label);
     row.href.value = item.href;
     row.visible.checked = item.visible;
   }
@@ -66,7 +70,7 @@ async function requestTables(path, options = {}) {
   if (response.ok && body?.ok && body.links && path === '/api/live-tables' && !options.method) {
     return Object.fromEntries(Object.entries(body.links).map(([table, href]) => [table, { href, visible: true }]));
   }
-  if (response.status === 401 || response.status === 403) throw new Error('Necesitás una sesión de administrador para cambiar las mesas.');
+  if (response.status === 401 || response.status === 403) throw new Error('Necesitás una sesión de administrador para cambiar las cámaras.');
   throw new Error(body?.error || 'No se pudo consultar la configuración. Intentá nuevamente.');
 }
 
@@ -95,7 +99,7 @@ editButton.addEventListener('click', async () => {
   if (!isAdmin() || dialog.open) return;
   fields.disabled = true;
   saveButton.disabled = true;
-  setStatus('Cargando mesas…');
+  setStatus('Cargando cámaras…');
   dialog.showModal();
 
   try {
@@ -145,4 +149,4 @@ for (const event of ['storage', 'login:success', 'logout:success', 'lpi:session-
   window.addEventListener(event, syncAdminButton);
 }
 syncAdminButton();
-loadTables().catch(error => console.warn('Mesas en vivo:', error.message));
+loadTables().catch(error => console.warn('Cámaras en vivo:', error.message));

@@ -44,10 +44,10 @@
   </header>
 
   <nav id="liveTables" class="live-tables" aria-label="Transmisiones en vivo" hidden>
-    <a class="live-tables__link" data-live-table="5" target="_blank" rel="noopener noreferrer" aria-disabled="true">MESA 5 EN VIVO</a>
-    <a class="live-tables__link" data-live-table="6" target="_blank" rel="noopener noreferrer" aria-disabled="true">MESA 6 EN VIVO</a>
-    <a class="live-tables__link" data-live-table="7" target="_blank" rel="noopener noreferrer" aria-disabled="true">MESA 7 EN VIVO</a>
-    <a class="live-tables__link" data-live-table="8" target="_blank" rel="noopener noreferrer" aria-disabled="true">MESA 8 EN VIVO</a>
+    <a class="live-tables__link" data-live-table="5" target="_blank" rel="noopener noreferrer" aria-disabled="true">CÁMARA 1</a>
+    <a class="live-tables__link" data-live-table="6" target="_blank" rel="noopener noreferrer" aria-disabled="true">CÁMARA 2</a>
+    <a class="live-tables__link" data-live-table="7" target="_blank" rel="noopener noreferrer" aria-disabled="true">CÁMARA 3</a>
+    <a class="live-tables__link" data-live-table="8" target="_blank" rel="noopener noreferrer" aria-disabled="true">CÁMARA 4</a>
   </nav>
 
   <div id="birthdayTicker" class="birthday-ticker hidden" aria-live="polite">
@@ -100,31 +100,31 @@
 
   <dialog id="liveTablesModal" class="modal" aria-labelledby="liveTablesTitle">
     <form id="liveTablesForm" class="modal__panel">
-      <div class="modal__header"><h3 id="liveTablesTitle">Mesas en vivo</h3></div>
+      <div class="modal__header"><h3 id="liveTablesTitle">Cámaras en vivo</h3></div>
       <div class="modal__body">
-        <p class="live-tables__help">Cambiá el nombre y el enlace de cada botón. Destildá «Mostrar en el inicio» para ocultar una mesa sin perder su configuración.</p>
-        <fieldset id="liveTablesFields" class="live-tables__fields" aria-label="Enlaces de las mesas">
+        <p class="live-tables__help">Cambiá el nombre y el enlace de cada botón. Destildá «Mostrar en el inicio» para ocultar una cámara sin perder su configuración.</p>
+        <fieldset id="liveTablesFields" class="live-tables__fields" aria-label="Enlaces de las cámaras">
           <fieldset class="live-tables__row" data-live-table-fields="5">
-            <legend>Mesa 5</legend>
-            <label>Nombre del botón <input class="field__control" name="label-5" data-live-label type="text" maxlength="60" placeholder="MESA 5 EN VIVO" /></label>
+            <legend>Cámara 1</legend>
+            <label>Nombre del botón <input class="field__control" name="label-5" data-live-label type="text" maxlength="60" placeholder="CÁMARA 1" /></label>
             <label>Enlace <input class="field__control" name="href-5" data-live-href type="url" maxlength="2048" placeholder="https://" /></label>
             <label class="live-tables__toggle"><input name="visible-5" data-live-visible type="checkbox" checked /> Mostrar en el inicio</label>
           </fieldset>
           <fieldset class="live-tables__row" data-live-table-fields="6">
-            <legend>Mesa 6</legend>
-            <label>Nombre del botón <input class="field__control" name="label-6" data-live-label type="text" maxlength="60" placeholder="MESA 6 EN VIVO" /></label>
+            <legend>Cámara 2</legend>
+            <label>Nombre del botón <input class="field__control" name="label-6" data-live-label type="text" maxlength="60" placeholder="CÁMARA 2" /></label>
             <label>Enlace <input class="field__control" name="href-6" data-live-href type="url" maxlength="2048" placeholder="https://" /></label>
             <label class="live-tables__toggle"><input name="visible-6" data-live-visible type="checkbox" checked /> Mostrar en el inicio</label>
           </fieldset>
           <fieldset class="live-tables__row" data-live-table-fields="7">
-            <legend>Mesa 7</legend>
-            <label>Nombre del botón <input class="field__control" name="label-7" data-live-label type="text" maxlength="60" placeholder="MESA 7 EN VIVO" /></label>
+            <legend>Cámara 3</legend>
+            <label>Nombre del botón <input class="field__control" name="label-7" data-live-label type="text" maxlength="60" placeholder="CÁMARA 3" /></label>
             <label>Enlace <input class="field__control" name="href-7" data-live-href type="url" maxlength="2048" placeholder="https://" /></label>
             <label class="live-tables__toggle"><input name="visible-7" data-live-visible type="checkbox" checked /> Mostrar en el inicio</label>
           </fieldset>
           <fieldset class="live-tables__row" data-live-table-fields="8">
-            <legend>Mesa 8</legend>
-            <label>Nombre del botón <input class="field__control" name="label-8" data-live-label type="text" maxlength="60" placeholder="MESA 8 EN VIVO" /></label>
+            <legend>Cámara 4</legend>
+            <label>Nombre del botón <input class="field__control" name="label-8" data-live-label type="text" maxlength="60" placeholder="CÁMARA 4" /></label>
             <label>Enlace <input class="field__control" name="href-8" data-live-href type="url" maxlength="2048" placeholder="https://" /></label>
             <label class="live-tables__toggle"><input name="visible-8" data-live-visible type="checkbox" checked /> Mostrar en el inicio</label>
           </fieldset>
@@ -430,7 +430,7 @@
   <script type="module" src="./templates/banner.js" defer></script>
   <script type="module" src="./app.js?v=auth-session-transfer-1" defer></script>
   <script type="module" src="./index.js?v=flyer-argentino-1" defer></script>
-  <script type="module" src="./mesas-en-vivo.js?v=2" defer></script>
+  <script type="module" src="./mesas-en-vivo.js?v=3" defer></script>
   <script src="./developer-contact.js?v=20260811-1" defer></script>
 </body>
 </html>
