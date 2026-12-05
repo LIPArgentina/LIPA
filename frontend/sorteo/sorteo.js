@@ -9,6 +9,18 @@
   const termsDialog = document.querySelector('#termsDialog');
   const DEVICE_STORAGE_KEY = 'lipa.sorteo.installationId';
 
+  // This screen's Android WebView hands external links directly to the OS.
+  if (typeof window.AndroidBridge?.getInstallationId === 'function') {
+    const video = document.querySelector('#raffleVideo');
+    const playStore = document.querySelector('#rafflePlayStore');
+    video.classList.add('raffle-video--promo');
+    video.removeAttribute('poster');
+    video.muted = true;
+    video.autoplay = true;
+    video.src = '../assets/lipa-app-sorteo.mp4';
+    playStore.hidden = false;
+  }
+
   function generateDeviceId() {
     if (window.crypto?.randomUUID) return `lipa-${window.crypto.randomUUID()}`;
     const random = new Uint32Array(4);
