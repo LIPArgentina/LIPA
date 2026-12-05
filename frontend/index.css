@@ -1019,7 +1019,8 @@
 .promo-video-popup__video video{
   display: block;
   width: 100%;
-  max-height: calc(100vh - 130px);
+  max-height: max(100px, calc(100vh - 204px));
+  max-height: max(100px, calc(100dvh - 204px));
   height: auto;
   border: 0;
   object-fit: contain;

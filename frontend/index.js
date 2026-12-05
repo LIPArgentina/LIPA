@@ -830,16 +830,19 @@ function setupBannerPopupLinks() {
   });
 }
 
-function setupWelcomeFlyer() {
-  const modal = document.getElementById('welcomeFlyerModal');
-  const closeButton = document.getElementById('closeWelcomeFlyer');
-  if (!modal || !closeButton) return;
+function setupSorteoVideo() {
+  const modal = document.getElementById('promoSorteoModal');
+  const closeButton = document.getElementById('closePromoSorteo');
+  const video = document.getElementById('promoSorteoPlayer');
+  if (!modal || !closeButton || !video) return;
 
   closeButton.addEventListener('click', () => modal.close());
   modal.addEventListener('click', (event) => {
     if (event.target === modal) modal.close();
   });
+  modal.addEventListener('close', () => video.pause());
   modal.showModal();
+  video.play().catch(() => {});
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -857,5 +860,5 @@ document.addEventListener("DOMContentLoaded", () => {
   setupAscensosLipaModal();
   setupFlyerImageZoom();
   setupBannerPopupLinks();
-  setupWelcomeFlyer();
+  setupSorteoVideo();
 });
