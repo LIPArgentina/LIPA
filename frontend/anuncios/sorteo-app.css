@@ -41,7 +41,8 @@ body {
   line-height: 1.3;
 }
 
-.sorteo-app__download {
+.sorteo-app__cta {
+  box-sizing: border-box;
   display: grid;
   place-items: center;
   width: 100%;
@@ -52,39 +53,11 @@ body {
   background: #ffd34e;
   color: #14110a;
   font-weight: 800;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.sorteo-app__download[hidden] { display: none; }
-
-.sorteo-app__download:focus-visible {
+.sorteo-app__cta:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
-}
-
-.sorteo-app .sorteo-app__hint, .sorteo-app details {
-  font-size: .8rem;
-  font-weight: 500;
-}
-
-.sorteo-app summary {
-  color: #ffdc75;
-  cursor: pointer;
-}
-
-.sorteo-app details label {
-  display: block;
-  margin: 8px 0 4px;
-}
-
-.sorteo-app details input {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 40px;
-  padding: 6px;
-  border-radius: 6px;
-  border: 1px solid #747478;
-  background: #17191e;
-  color: #fff;
-  font-size: .85rem;
 }
