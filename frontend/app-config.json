@@ -1,0 +1,9 @@
+{
+  "minimumVersionCode": 29,
+  "updateUrl": "https://play.google.com/store/apps/details?id=com.lipa.app",
+  "announcement": {
+    "enabled": true,
+    "type": "web",
+    "url": "https://lipa.ar/anuncios/sorteo-app.html?v=4"
+  }
+}

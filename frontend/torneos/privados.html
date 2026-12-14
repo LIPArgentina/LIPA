@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inscripciones de torneo | LIPA</title>
+  <link rel="icon" href="../logo_liga.png">
+  <link rel="stylesheet" href="./privados.css?v=header-fijo-1">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800;900&display=swap" rel="stylesheet">
+</head>
+<body>
+  <header class="private-header">
+    <a class="home-logo" href="../index.html" aria-label="Ir a la página principal"><img src="../logo_liga.png" alt="LIPA"></a>
+    <div><small>TORNEOS</small><h1 id="promotionalName">Inscripciones</h1></div>
+    <div class="header-actions"><a href="./lista-espera.html" class="waiting-link">Lista de espera</a>
+      <button id="btnPassword" type="button">Cambiar contraseña</button>
+      <button id="btnLogout" type="button">Salir</button>
+    </div>
+  </header>
+
+  <main class="private-main">
+    <section class="organizer-card">
+      <div><span>Organizador</span><strong id="organizerName">—</strong></div>
+      <a id="organizerWhatsapp" href="#" target="_blank" rel="noopener">WhatsApp</a>
+      <nav class="tournament-actions" aria-label="Desarrollo del torneo"><a href="./sorteo.html">Sorteo de grilla</a><a href="./grilla.html">Grilla</a></nav>
+      <a id="organizerLocation" href="#" target="_blank" rel="noopener">Abrir ubicación</a>
+    </section>
+
+    <section class="registration-card">
+      <h2>Inscribir jugador</h2>
+      <form id="registrationForm">
+        <label>Nombre y apellido<input id="playerName" required autocomplete="name" placeholder="Nombre completo"></label>
+        <label>DNI<input id="playerDni" required inputmode="numeric" autocomplete="off" placeholder="Sólo números"></label>
+        <label><span class="label-with-action">WhatsApp del inscripto <button id="pasteWhatsapp" class="paste-button" type="button">Pegar</button></span><input id="playerWhatsapp" inputmode="tel" autocomplete="tel" placeholder="Opcional; se puede agregar después"></label>
+        <fieldset>
+          <legend>Pago realizado</legend>
+          <label class="radio"><input type="radio" name="payment" value="total" required> Total</label>
+          <label class="radio deposit-radio"><input type="radio" name="payment" value="sena" required> Seña <span class="deposit-amount"><span>$</span><input id="depositAmount" type="text" inputmode="numeric" maxlength="5" placeholder="10000" aria-label="Monto de seña en pesos" disabled></span></label>
+          <label class="radio"><input type="radio" name="payment" value="efectivo"> Efectivo</label>
+          <label class="radio"><input type="radio" name="payment" value="sin_sena" required> Sin seña</label>
+        </fieldset>
+        <div class="registration-actions"><button class="primary" type="submit">Aceptar inscripción</button><button type="submit" id="addWaiting">Agregar a lista de espera</button></div>
+        <div id="candidateBox" class="candidate-box" hidden aria-live="polite"></div>
+      </form>
+      <p id="formMessage" class="message" aria-live="polite"></p>
+    </section>
+
+    <section class="filters" aria-label="Filtros de inscripciones">
+      <div class="filter-group"><strong>Pago:</strong>
+        <button class="filter active" data-payment="all">Todos</button>
+        <button class="filter" data-payment="total">Pago total</button>
+        <button class="filter" data-payment="sena">Seña</button>
+        <button class="filter" data-payment="efectivo">Efectivo</button>
+        <button class="filter" data-payment="sin_sena">Sin seña</button>
+      </div>
+      <label class="category-filter-label">Categoría:<select id="categoryFilter"><option value="all">Todas</option><option value="primera">Primera</option><option value="segunda">Segunda</option><option value="tercera">Tercera</option><option value="sin_definir">Sin definir</option></select></label>
+    </section>
+
+    <section class="list-card verified-card">
+      <div class="list-heading confirmed-heading"><div><span>CORROBORADOS EN DB</span><h2>Jugadores confirmados</h2></div><label class="registered-search" for="registeredSearch">Buscar inscripto<input id="registeredSearch" type="search" placeholder="Nombre o DNI" autocomplete="off" aria-controls="verifiedBody"></label><button id="prepareBatch" type="button" disabled>Preparar tanda (0)</button><strong id="verifiedCount">0</strong></div>
+      <div id="presenceStatus" role="status"></div>
+      <div class="table-wrap"><table><thead><tr><th scope="col" class="presence-column"><label class="presence-heading"><input id="allPresent" class="presence-check" type="checkbox" aria-label="En sala para los jugadores confirmados visibles" disabled>En sala</label></th><th data-sort-column="player" aria-sort="none"><span class="sort-heading">Jugador<span class="sort-buttons"><button type="button" data-sort="player" data-direction="asc" aria-label="Ordenar Jugador ascendente" title="Orden ascendente">▲</button><button type="button" data-sort="player" data-direction="desc" aria-label="Ordenar Jugador descendente" title="Orden descendente">▼</button></span></span></th><th data-sort-column="team" aria-sort="none"><span class="sort-heading">Equipo<span class="sort-buttons"><button type="button" data-sort="team" data-direction="asc" aria-label="Ordenar Equipo ascendente" title="Orden ascendente">▲</button><button type="button" data-sort="team" data-direction="desc" aria-label="Ordenar Equipo descendente" title="Orden descendente">▼</button></span></span></th><th>DNI</th><th>Categoría</th><th><div class="whatsapp-heading">WhatsApp <button id="editDiffusion" type="button" title="Editar mensaje de difusión" aria-label="Editar mensaje de difusión">✎</button></div></th><th><span class="payment-heading">Pago <span id="paymentSum" aria-live="polite">$ 0</span></span></th><th data-sort-column="date" aria-sort="none"><span class="sort-heading">Inscripción<span class="sort-buttons"><button type="button" data-sort="date" data-direction="asc" aria-label="Ordenar Inscripción ascendente" title="Orden ascendente">▲</button><button type="button" data-sort="date" data-direction="desc" aria-label="Ordenar Inscripción descendente" title="Orden descendente">▼</button></span></span></th><th></th></tr></thead><tbody id="verifiedBody"></tbody></table></div><p id="paymentSumNote" class="payment-sum-note" hidden></p>
+    </section>
+
+    <section class="list-card pending-card">
+      <div class="list-heading"><div><span>PENDIENTES DE REVISIÓN</span><h2>Lista de espera y DNI pendientes</h2></div><div class="pending-heading-actions"><button id="refreshPending" type="button">Revisar pendientes</button><strong id="pendingCount">0</strong></div></div>
+      <p class="pending-note">“Revisar pendientes” pasa a confirmados a los jugadores de esta lista cuyo DNI figure en la base, incluidos los de lista de espera.</p>
+      <div class="table-wrap"><table><thead><tr><th scope="col">En sala</th><th data-sort-column="player" aria-sort="none"><span class="sort-heading">Jugador ingresado<span class="sort-buttons"><button type="button" data-sort="player" data-direction="asc" aria-label="Ordenar Jugador ingresado ascendente" title="Orden ascendente">▲</button><button type="button" data-sort="player" data-direction="desc" aria-label="Ordenar Jugador ingresado descendente" title="Orden descendente">▼</button></span></span></th><th data-sort-column="team" aria-sort="none"><span class="sort-heading">Equipo<span class="sort-buttons"><button type="button" data-sort="team" data-direction="asc" aria-label="Ordenar Equipo ascendente" title="Orden ascendente">▲</button><button type="button" data-sort="team" data-direction="desc" aria-label="Ordenar Equipo descendente" title="Orden descendente">▼</button></span></span></th><th>DNI</th><th>Categoría</th><th>WhatsApp</th><th>Pago</th><th data-sort-column="date" aria-sort="none"><span class="sort-heading">Inscripción<span class="sort-buttons"><button type="button" data-sort="date" data-direction="asc" aria-label="Ordenar Inscripción ascendente" title="Orden ascendente">▲</button><button type="button" data-sort="date" data-direction="desc" aria-label="Ordenar Inscripción descendente" title="Orden descendente">▼</button></span></span></th><th></th></tr></thead><tbody id="pendingBody"></tbody></table></div>
+    </section>
+    <section class="list-card inactive-card">
+      <div class="list-heading"><div><span>HISTORIAL CONSERVADO</span><h2>Jugadores dados de baja</h2></div><strong id="inactiveCount">0</strong></div>
+      <div class="table-wrap"><table><thead><tr><th scope="col">En sala</th><th data-sort-column="player" aria-sort="none"><span class="sort-heading">Jugador<span class="sort-buttons"><button type="button" data-sort="player" data-direction="asc" aria-label="Ordenar Jugador ascendente" title="Orden ascendente">▲</button><button type="button" data-sort="player" data-direction="desc" aria-label="Ordenar Jugador descendente" title="Orden descendente">▼</button></span></span></th><th data-sort-column="team" aria-sort="none"><span class="sort-heading">Equipo<span class="sort-buttons"><button type="button" data-sort="team" data-direction="asc" aria-label="Ordenar Equipo ascendente" title="Orden ascendente">▲</button><button type="button" data-sort="team" data-direction="desc" aria-label="Ordenar Equipo descendente" title="Orden descendente">▼</button></span></span></th><th>DNI</th><th>Categoría</th><th>WhatsApp</th><th>Pago</th><th data-sort-column="date" aria-sort="none"><span class="sort-heading">Inscripción<span class="sort-buttons"><button type="button" data-sort="date" data-direction="asc" aria-label="Ordenar Inscripción ascendente" title="Orden ascendente">▲</button><button type="button" data-sort="date" data-direction="desc" aria-label="Ordenar Inscripción descendente" title="Orden descendente">▼</button></span></span></th><th></th></tr></thead><tbody id="inactiveBody"></tbody></table></div>
+    </section>
+  </main>
+
+  <dialog id="batchInstall" aria-labelledby="batchInstallTitle"><div class="confirmation"><h2 id="batchInstallTitle">Activar tandas en Chrome</h2><p>Instalá la herramienta una sola vez en esta computadora:</p><ol><li><a href="./lipa-whatsapp.zip?v=1.2.0" download>Descargá la extensión LIPA</a> y extraé el ZIP en una carpeta.</li><li>Abrí <strong>chrome://extensions</strong>, activá «Modo desarrollador» y elegí «Cargar descomprimida».</li><li>Seleccioná la carpeta extraída que contiene manifest.json.</li><li>Recargá esta página y tocá «Preparar tanda».</li></ol><p>El panel muestra el mensaje y los contactos antes de enviar. Necesitás iniciar sesión en WhatsApp Web.</p><p>Probá primero con un contacto de confianza. La herramienta se detiene si WhatsApp cambia su pantalla o no permite verificar el chat.</p><div class="modal-actions"><button id="closeBatchInstall" type="button">Cerrar</button></div></div></dialog>
+
+  <dialog id="diffusionModal" aria-labelledby="diffusionTitle">
+    <form id="diffusionForm">
+      <button id="closeDiffusion" class="photo-close" type="button" aria-label="Cerrar mensaje de difusión">×</button>
+      <h2 id="diffusionTitle">Mensaje de difusión</h2>
+      <label for="diffusionMessage">Mensaje<textarea id="diffusionMessage" rows="6" maxlength="4000" required placeholder="Escribí tu mensaje. Podés incluir emojis 😊"></textarea></label>
+      <label for="diffusionAttachment">Imagen o video (opcional)<input id="diffusionAttachment" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"></label><small>Hasta 16 MB. Se guarda junto al mensaje para usarlo desde cualquier dispositivo.</small><div id="diffusionPreview" hidden><div id="diffusionVisual"></div><p id="diffusionFileName"></p><p id="diffusionCaption"></p><button id="removeDiffusionAttachment" type="button">Quitar adjunto</button></div>
+<div class="emoji-buttons" aria-label="Agregar emoji"><button type="button" data-emoji="👋" aria-label="Agregar saludo">👋</button><button type="button" data-emoji="🎱" aria-label="Agregar bola de pool">🎱</button><button type="button" data-emoji="🏆" aria-label="Agregar trofeo">🏆</button><button type="button" data-emoji="📅" aria-label="Agregar calendario">📅</button><button type="button" data-emoji="📍" aria-label="Agregar ubicación">📍</button><button type="button" data-emoji="✅" aria-label="Agregar tilde">✅</button><button type="button" data-emoji="💰" aria-label="Agregar dinero">💰</button><button type="button" data-emoji="🙌" aria-label="Agregar celebración">🙌</button></div>
+      <p class="diffusion-note">Se guarda para tu organizador en todos tus dispositivos. Preparar tanda incluye el texto y el adjunto. El ícono dorado prepara el envío individual con el adjunto, si lo hay.</p>
+      <p id="diffusionStatus" class="message" role="status"></p>
+      <div class="modal-actions"><button id="copyDiffusion" type="button">Copiar mensaje</button><button id="saveDiffusion" type="submit" class="primary">Guardar mensaje</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="passwordModal">
+    <form id="passwordForm" method="dialog">
+      <h2>Cambiar contraseña</h2>
+      <p id="passwordRequirement" hidden>Por seguridad, cambiá la contraseña temporal antes de continuar.</p>
+      <label>Contraseña actual<input id="oldPassword" type="password" required></label>
+      <label>Nueva contraseña<input id="newPassword" type="password" minlength="4" required></label>
+      <label>Repetir nueva contraseña<input id="repeatPassword" type="password" minlength="4" required></label>
+      <p id="passwordMessage" class="message"></p>
+      <div class="modal-actions"><button id="cancelPassword" type="button">Cancelar</button><button class="primary" type="submit">Guardar</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="pendingModal">
+    <div class="confirmation">
+      <h2>DNI no encontrado</h2>
+      <p>Este DNI no figura en la base de jugadores. La inscripción se guardará en la lista provisoria para su posterior revisión.</p>
+      <div class="modal-actions"><button id="cancelPending">Cancelar</button><button id="confirmPending" class="primary">Guardar igualmente</button></div>
+    </div>
+  </dialog>
+
+  <dialog id="photoModal" class="photo-modal">
+    <div class="photo-modal-content">
+      <button id="closePhoto" class="photo-close" type="button" aria-label="Cerrar foto">×</button>
+      <h2 id="photoName">Foto del jugador</h2>
+      <img id="playerPhoto" src="../logo_liga.png" alt="Foto del jugador">
+    </div>
+  </dialog>
+
+  <script src="../config.js?v=isolated-sessions-1"></script>
+  <script src="./categorias.js?v=1" defer></script>
+  <script src="./tanda.js?v=1" defer></script>
+  <script src="./privados.js?v=reemplazo-2" defer></script>
+</body>
+</html>

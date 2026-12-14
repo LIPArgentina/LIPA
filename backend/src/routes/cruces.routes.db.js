@@ -93,8 +93,14 @@ async function inferEditionFromDate(dateValue, category = '') {
 
 async function filterItemsByEdition(items = [], edition = CURRENT_EDITION, category = '') {
   if (edition === 'total') return items;
-  const activeEdition = getActiveEditionForCategory(category);
-  const currentEditionStart = await getEditionStartDate(activeEdition, category);
+  const normalizedCategory = String(category || '').trim().toLowerCase();
+  // Primera se disputa dentro de las planillas de Segunda. Para su ranking de
+  // la Edición Especial, el corte de fechas debe salir del fixture de Segunda.
+  const editionCategory = normalizedCategory === 'primera' && Number(edition) === SECOND_SPECIAL_EDITION
+    ? 'segunda'
+    : normalizedCategory;
+  const activeEdition = getActiveEditionForCategory(editionCategory);
+  const currentEditionStart = await getEditionStartDate(activeEdition, editionCategory);
   return items.filter((item) => {
     const dateKey = normalizeDateOnly(item?.fechaISO || item?.fecha_iso || item?.date);
     const itemEdition = dateKey && currentEditionStart && dateKey >= currentEditionStart
@@ -1428,18 +1434,23 @@ router.post('/validate', async (req, res) => {
       ? (mine?.status_json || rival?.status_json || {})
       : (rival?.status_json || mine?.status_json || {});
 
+    const matchContext = await resolveResultMatchContext({
+      fechaISO, localSlug, visitanteSlug, snapshot: validatedSnapshot
+    });
     const fixtureSync = await syncValidatedMatchIntoFixture({
       fechaISO,
       localSlug,
       visitanteSlug,
-      snapshot: validatedSnapshot
+      snapshot: validatedSnapshot,
+      matchContext
     });
 
     const llavesSync = await syncValidatedMatchIntoLlaves({
       fechaISO,
       localSlug,
       visitanteSlug,
-      snapshot: validatedSnapshot
+      snapshot: validatedSnapshot,
+      matchContext
     });
 
     invalidateValidatedStatsCache();
@@ -1542,12 +1553,12 @@ router.get('/lock-status', async (req, res) => {
 
 async function findLlavesSeriesForMatch({ fechaISO, localSlug, visitanteSlug }) {
   const dateKey = normalizeDateOnly(fechaISO);
-  const { category, localInfo, visitanteInfo } = await inferCategoryFromMatch(localSlug, visitanteSlug);
-  if (!category) return { found: false, reason: 'category_not_found' };
+  const context = await resolveResultMatchContext({ fechaISO, localSlug, visitanteSlug });
+  if (!context.category) return { found: false, reason: context.reason || 'category_not_found' };
+  const { category, edition, localInfo, visitanteInfo } = context;
 
   const localCandidates = buildLlavesTeamCandidates(localInfo, localSlug);
   const visitanteCandidates = buildLlavesTeamCandidates(visitanteInfo, visitanteSlug);
-  const edition = await inferEditionFromDate(dateKey, category);
   const { rows } = await pool.query(
     `SELECT data FROM llaves_data WHERE category = $1 AND edicion = $2 LIMIT 1`,
     [category, edition]
@@ -1565,7 +1576,7 @@ async function findLlavesSeriesForMatch({ fechaISO, localSlug, visitanteSlug }) 
       const homeIsVisitante = llavesTeamMatches(leg?.home?.team, visitanteCandidates);
       const awayIsLocal = llavesTeamMatches(leg?.away?.team, localCandidates);
       if ((homeIsLocal && awayIsVisitante) || (homeIsVisitante && awayIsLocal)) {
-        return { found: true, category, data, round, legs, leg, legIndex, localCandidates, visitanteCandidates, localInfo, visitanteInfo };
+        return { found: true, category, edition, data, round, legs, leg, legIndex, localCandidates, visitanteCandidates, localInfo, visitanteInfo };
       }
     }
   }
@@ -1810,7 +1821,9 @@ function fixtureTeamMatches(item = {}, candidates = []) {
   return !!equipo && candidates.includes(equipo);
 }
 
-async function inferCategoryFromMatch(localSlug, visitanteSlug, categoryHint = '') {
+async function resolveResultMatchContext({ fechaISO, localSlug, visitanteSlug, snapshot, scheduled } = {}) {
+  const dateKey = normalizeDateOnly(fechaISO);
+  const hint = String(snapshot?.category || snapshot?.categoria || '').trim().toLowerCase();
   const [localOptions, visitanteOptions] = await Promise.all([
     resolveEquipoInfosBySlug(localSlug),
     resolveEquipoInfosBySlug(visitanteSlug)
@@ -1825,45 +1838,71 @@ async function inferCategoryFromMatch(localSlug, visitanteSlug, categoryHint = '
       .filter(division => division && localDivisions.has(division))
   )];
 
-  const normalizedHint = String(categoryHint || '').trim().toLowerCase();
-  const category = normalizedHint && commonDivisions.includes(normalizedHint)
-    ? normalizedHint
-    : (commonDivisions.length === 1 ? commonDivisions[0] : null);
-  const localInfo = category
-    ? localOptions.find(item => String(item?.division || '').trim().toLowerCase() === category)
-    : (localOptions[0] || null);
-  const visitanteInfo = category
-    ? visitanteOptions.find(item => String(item?.division || '').trim().toLowerCase() === category)
-    : (visitanteOptions[0] || null);
+  const teamIn = (options, category) => options.find(item => String(item.division || '').trim().toLowerCase() === category);
+  const contextFor = (category, edition) => ({
+    category, edition,
+    localInfo: teamIn(localOptions, category) || localOptions[0] || null,
+    visitanteInfo: teamIn(visitanteOptions, category) || visitanteOptions[0] || null
+  });
 
-  const localDivision = String(localInfo?.division || '').trim().toLowerCase();
-  const visitanteDivision = String(visitanteInfo?.division || '').trim().toLowerCase();
-  const inferredCategory = category || localDivision || visitanteDivision || null;
+  // The manual endpoint has already verified this category and edition against the schedule.
+  if (scheduled) return contextFor(scheduled.category, scheduled.edition);
+  if (commonDivisions.length === 1) {
+    const [category] = commonDivisions;
+    return contextFor(category, await inferEditionFromDate(dateKey, category));
+  }
 
-  return { category: inferredCategory, localInfo, visitanteInfo };
+  // Bare team slugs may also refer to an inactive registration in another division.
+  // Resolve ambiguous identities by matching both teams and the date, never by row order.
+  const divisions = commonDivisions.length ? commonDivisions : ['segunda', 'tercera'];
+  const [{ rows: fixtures }, { rows: brackets }] = await Promise.all([
+    pool.query(`SELECT category, edicion, data FROM fixtures WHERE category = ANY($1::text[]) AND kind IN ('ida', 'vuelta')`, [divisions]),
+    pool.query(`SELECT category, edicion, data FROM llaves_data WHERE category = ANY($1::text[])`, [divisions])
+  ]);
+  const matches = new Map();
+  const add = row => matches.set(`${row.category}:${row.edicion}`, contextFor(row.category, Number(row.edicion)));
+  for (const row of fixtures) {
+    if (fixtureHasScheduledMatch([row], { fechaISO: dateKey, localSlug, visitanteSlug })) add(row);
+  }
+  const bracketHasMatch = (row, data) => {
+    const { localInfo, visitanteInfo } = contextFor(row.category);
+    return findLlavesLegInData(data, {
+      dateKey,
+      localCandidates: buildLlavesTeamCandidates(localInfo, localSlug),
+      visitanteCandidates: buildLlavesTeamCandidates(visitanteInfo, visitanteSlug)
+    }).found;
+  };
+  for (const row of brackets) {
+    if (bracketHasMatch(row, row.data)) add(row);
+  }
+  if (!matches.size) {
+    for (const row of brackets) {
+      const autoData = await buildLlavesAutoData(row.data, row.category, Number(row.edicion));
+      if (bracketHasMatch(row, autoData)) add(row);
+    }
+  }
+
+  const candidates = [...matches.values()];
+  if (candidates.length === 1) return candidates[0];
+  const inHint = candidates.filter(item => item.category === hint);
+  if (inHint.length === 1) return inHint[0];
+  return { reason: candidates.length ? 'ambiguous_scheduled_match' : 'scheduled_match_not_found' };
 }
 
 async function syncValidatedMatchIntoFixture({
   fechaISO,
   localSlug,
   visitanteSlug,
-  snapshot
+  snapshot,
+  matchContext
 }) {
   const dateKey = normalizeDateOnly(fechaISO);
   if (!dateKey || !snapshot) {
     return { updated: false, reason: 'missing_data' };
   }
 
-  const categoryHint = snapshot?.category || snapshot?.categoria || '';
-  const { category, localInfo, visitanteInfo } = await inferCategoryFromMatch(
-    localSlug,
-    visitanteSlug,
-    categoryHint
-  );
-  if (!category) {
-    return { updated: false, reason: 'category_not_found' };
-  }
-  const edition = await inferEditionFromDate(dateKey, category);
+  const { category, edition, localInfo, visitanteInfo, reason } = matchContext;
+  if (!category) return { updated: false, reason };
 
   const localCandidates = buildTeamMatchCandidates(localInfo, localSlug);
   const visitanteCandidates = buildTeamMatchCandidates(visitanteInfo, visitanteSlug);
@@ -2241,6 +2280,7 @@ function llavesAutoFlattenStandings(standings) {
         equipo: row.equipo || row.team || '',
         pts: Number(row.pts || 0),
         tr: Number(row.tr || 0),
+        ju: Number(row.ju || 0),
         pos: Number(row.pos || 0)
       };
     });
@@ -2278,6 +2318,21 @@ function llavesAutoStableTieSeed(value) {
   return Math.abs(hash);
 }
 
+function llavesAutoCompareRate(totalA, gamesA, totalB, gamesB) {
+  const aGames = Number(gamesA || 0);
+  const bGames = Number(gamesB || 0);
+  const aTotal = Number(totalA || 0);
+  const bTotal = Number(totalB || 0);
+
+  if (aGames <= 0 && bGames <= 0) return 0;
+  if (aGames <= 0) return -1;
+  if (bGames <= 0) return 1;
+
+  const left = aTotal * bGames;
+  const right = bTotal * aGames;
+  return left === right ? 0 : (left > right ? 1 : -1);
+}
+
 function llavesAutoCompareSportingAdvantage(teamA, teamB, data, standings) {
   const a = llavesAutoCleanTeamName(teamA) || 'WO';
   const b = llavesAutoCleanTeamName(teamB) || 'WO';
@@ -2292,9 +2347,17 @@ function llavesAutoCompareSportingAdvantage(teamA, teamB, data, standings) {
   const qA = quarterStats[aKey] || { pts: 0, tr: 0 };
   const qB = quarterStats[bKey] || { pts: 0, tr: 0 };
 
+  const rateChecks = [
+    llavesAutoCompareRate(sA.pts, sA.ju, sB.pts, sB.ju),
+    llavesAutoCompareRate(sA.tr, sA.ju, sB.tr, sB.ju)
+  ];
+
+  for (const result of rateChecks) {
+    if (result > 0) return [a, b];
+    if (result < 0) return [b, a];
+  }
+
   const checks = [
-    [Number(sA.pts || 0), Number(sB.pts || 0)],
-    [Number(sA.tr || 0), Number(sB.tr || 0)],
     [Number(qA.pts || 0), Number(qB.pts || 0)],
     [Number(qA.tr || 0), Number(qB.tr || 0)]
   ];
@@ -2305,6 +2368,28 @@ function llavesAutoCompareSportingAdvantage(teamA, teamB, data, standings) {
   }
 
   return llavesAutoStableTieSeed(a) <= llavesAutoStableTieSeed(b) ? [a, b] : [b, a];
+}
+
+function llavesAutoRoundContainsSeries(round, teamA, teamB) {
+  if (!round || !Array.isArray(round.legs) || round.legs.length < 2) return false;
+  const a = normalizeLlavesTeamKey(teamA);
+  const b = normalizeLlavesTeamKey(teamB);
+  if (!a || !b || a === b) return false;
+
+  const leg0Home = normalizeLlavesTeamKey(round.legs?.[0]?.home?.team);
+  const leg0Away = normalizeLlavesTeamKey(round.legs?.[0]?.away?.team);
+  const leg1Home = normalizeLlavesTeamKey(round.legs?.[1]?.home?.team);
+  const leg1Away = normalizeLlavesTeamKey(round.legs?.[1]?.away?.team);
+  const expected = new Set([a, b]);
+
+  return expected.has(leg0Home) && expected.has(leg0Away) && leg0Home !== leg0Away &&
+    leg1Home === leg0Away && leg1Away === leg0Home;
+}
+
+function llavesAutoSetSemifinalTeams(round, bestTeam, otherTeam) {
+  if (round?.manualLocality && llavesAutoRoundContainsSeries(round, bestTeam, otherTeam)) return;
+  if (round) round.manualLocality = false;
+  llavesAutoSetSeriesTeams(round, bestTeam, otherTeam);
 }
 
 function llavesAutoApplyAutomaticAdvance(data, category, standings, edition) {
@@ -2319,8 +2404,8 @@ function llavesAutoApplyAutomaticAdvance(data, category, standings, edition) {
     const [s1Best, s1Other] = llavesAutoCompareSportingAdvantage(q1.winner, q2.winner, data, standings);
     const [s2Best, s2Other] = llavesAutoCompareSportingAdvantage(q3.winner, q4.winner, data, standings);
 
-    llavesAutoSetSeriesTeams(llavesAutoGetRound(data, 's1'), s1Best, s1Other);
-    llavesAutoSetSeriesTeams(llavesAutoGetRound(data, 's2'), s2Best, s2Other);
+    llavesAutoSetSemifinalTeams(llavesAutoGetRound(data, 's1'), s1Best, s1Other);
+    llavesAutoSetSemifinalTeams(llavesAutoGetRound(data, 's2'), s2Best, s2Other);
   }
 
   const s1 = llavesAutoSeriesWinner(llavesAutoGetRound(data, 's1'));
@@ -2380,18 +2465,16 @@ async function syncValidatedMatchIntoLlaves({
   fechaISO,
   localSlug,
   visitanteSlug,
-  snapshot
+  snapshot,
+  matchContext
 }) {
   const dateKey = normalizeDateOnly(fechaISO);
   if (!dateKey || !snapshot) {
     return { updated: false, reason: 'missing_data' };
   }
 
-  const { category, localInfo, visitanteInfo } = await inferCategoryFromMatch(localSlug, visitanteSlug);
-  if (!category) {
-    return { updated: false, reason: 'category_not_found' };
-  }
-  const edition = await inferEditionFromDate(dateKey, category);
+  const { category, edition, localInfo, visitanteInfo, reason } = matchContext;
+  if (!category) return { updated: false, reason };
 
   const localCandidates = buildLlavesTeamCandidates(localInfo, localSlug);
   const visitanteCandidates = buildLlavesTeamCandidates(visitanteInfo, visitanteSlug);
@@ -2630,7 +2713,7 @@ async function syncTiebreakIntoLlaves({ fechaISO, localSlug, visitanteSlug, snap
      VALUES ($1, $2, $3::jsonb, NOW(), NOW())
      ON CONFLICT (edicion, category)
      DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()`,
-    [found.category, await inferEditionFromDate(dateKey, found.category), JSON.stringify(found.data)]
+    [found.category, found.edition, JSON.stringify(found.data)]
   );
 
   return { updated: true, category: found.category, roundId: round?.id || null, legIndex: 2, date: dateKey };
@@ -2886,6 +2969,9 @@ router.post('/manual-save', requireAdmin, async (req, res) => {
         error: 'Ese partido no existe en el fixture ni en las llaves de la categoría, edición y fecha seleccionadas.'
       });
     }
+    const matchContext = await resolveResultMatchContext({
+      fechaISO, localSlug, visitanteSlug, scheduled: { category, edition }
+    });
 
     const normalizedStatus = {
       ...status,
@@ -2950,8 +3036,8 @@ router.post('/manual-save', requireAdmin, async (req, res) => {
     transactionOpen = false;
 
     const syncResults = await Promise.allSettled([
-      syncValidatedMatchIntoFixture({ fechaISO, localSlug, visitanteSlug, snapshot: normalizedStatus }),
-      syncValidatedMatchIntoLlaves({ fechaISO, localSlug, visitanteSlug, snapshot: normalizedStatus })
+      syncValidatedMatchIntoFixture({ fechaISO, localSlug, visitanteSlug, snapshot: normalizedStatus, matchContext }),
+      syncValidatedMatchIntoLlaves({ fechaISO, localSlug, visitanteSlug, snapshot: normalizedStatus, matchContext })
     ]);
     const fixtureSync = syncResults[0].status === 'fulfilled'
       ? syncResults[0].value
@@ -3854,10 +3940,6 @@ function radRound1(value) {
   return Math.round(radNumber(value) * 10) / 10;
 }
 
-function radRound4(value) {
-  return Math.round(radNumber(value) * 10000) / 10000;
-}
-
 function buildRadContextFromRows(rows = []) {
   const playedValues = rows
     .map((item) => radNumber(item.played))
@@ -3881,13 +3963,15 @@ function applyRadToPlayerRow(item = {}, context = null) {
   const effectiveness = played > 0 ? (wins / played) * 100 : 0;
 
   const maxPlayed = radNumber(context?.maxPlayed);
-  const effectivenessRatio = played > 0 ? wins / played : 0;
-  const participation = maxPlayed > 0 ? played / maxPlayed : 0;
-  const harmonicDenominator = effectivenessRatio + participation;
-  const rad = harmonicDenominator > 0
-    ? ((2 * effectivenessRatio * participation) / harmonicDenominator) * 100
-    : 0;
-  const adjustmentFactor = rad > 0 ? effectiveness / rad : 0;
+  const avgPlayed = radNumber(context?.avgPlayed);
+  const spread = maxPlayed > 0 ? (maxPlayed - avgPlayed) / maxPlayed : 0;
+  const force = 1 + spread;
+
+  const penalty = maxPlayed > 0 && played > 0
+    ? 1 + ((maxPlayed - played) / maxPlayed) * force
+    : 1;
+
+  const rad = penalty > 0 ? effectiveness / penalty : 0;
 
   return {
     ...item,
@@ -3896,9 +3980,7 @@ function applyRadToPlayerRow(item = {}, context = null) {
     diff: triangulosFavor - triangulosContra,
     effectiveness: radRound1(effectiveness),
     rad: radRound1(rad),
-    radPenalty: radRound1(adjustmentFactor),
-    radPenaltyExact: radRound4(adjustmentFactor),
-    radParticipation: radRound4(participation)
+    radPenalty: radRound1(penalty)
   };
 }
 
@@ -4027,8 +4109,48 @@ function buildRadRankingFromPlayerRows(baseRows = []) {
       maxPlayed: radRound1(rawContext.maxPlayed),
       avgPlayed: radRound1(rawContext.avgPlayed),
       spread: radRound1(rawContext.spread),
-      force: radRound1(rawContext.force),
-      avgPlayedExact: radRound4(rawContext.avgPlayed)
+      force: radRound1(rawContext.force)
+    }
+  };
+}
+
+function applyParticipationRadToPlayerRow(item = {}, context = null) {
+  const played = radNumber(item.played);
+  const wins = radNumber(item.wins);
+  const triangulosFavor = radNumber(item.triangulosFavor);
+  const triangulosContra = radNumber(item.triangulosContra);
+  const effectivenessRatio = played > 0 ? wins / played : 0;
+  const effectiveness = effectivenessRatio * 100;
+  const maxPlayed = radNumber(context?.maxPlayed);
+  const participation = maxPlayed > 0 ? played / maxPlayed : 0;
+  const harmonicDenominator = effectivenessRatio + participation;
+  const rad = harmonicDenominator > 0
+    ? ((2 * effectivenessRatio * participation) / harmonicDenominator) * 100
+    : 0;
+
+  return {
+    ...item,
+    triangulosFavor,
+    triangulosContra,
+    diff: triangulosFavor - triangulosContra,
+    effectiveness: radRound1(effectiveness),
+    rad: radRound1(rad),
+    radParticipation: Math.round(participation * 10000) / 10000
+  };
+}
+
+function buildParticipationRadRankingFromPlayerRows(baseRows = []) {
+  const activeRows = baseRows.filter((item) => radNumber(item.played) > 0);
+  const rawContext = buildRadContextFromRows(activeRows);
+  const ranking = baseRows
+    .map((item) => applyParticipationRadToPlayerRow(item, rawContext))
+    .sort(sortPlayerRadRows);
+
+  return {
+    ranking,
+    radContext: {
+      formula: 'effectiveness_participation_harmonic',
+      maxPlayed: radRound1(rawContext.maxPlayed)
     }
   };
 }
@@ -4567,15 +4689,51 @@ async function countRegisteredIndividualPlayersByCategory(category = '') {
   return Number(rows?.[0]?.total || 0);
 }
 
+async function getActivePlayerKeysByCategory(category = '') {
+  const division = String(category || '').trim().toLowerCase();
+  if (!division) return { ids: new Set(), names: new Set() };
+
+  const { rows } = await pool.query(
+    `
+    SELECT DISTINCT j.id, j.nombre
+    FROM jugadores j
+    INNER JOIN jugador_equipos je ON je.jugador_id = j.id
+    WHERE je.activo = true
+      AND LOWER(je.categoria) = $1
+      AND TRIM(COALESCE(j.nombre, '')) <> ''
+    `,
+    [division]
+  );
+
+  return {
+    ids: new Set(rows.map((row) => Number(row.id || 0)).filter((id) => id > 0)),
+    names: new Set(rows.map((row) => normalizeText(row.nombre)).filter(Boolean))
+  };
+}
+
+function filterRankingByPlayerKeys(rows = [], keys = {}) {
+  const ids = keys?.ids instanceof Set ? keys.ids : new Set();
+  const names = keys?.names instanceof Set ? keys.names : new Set();
+  return rows.filter((row) => {
+    const id = Number(row?.id || row?.playerId || 0);
+    if (id > 0) return ids.has(id);
+    return names.has(normalizeText(row?.name || ''));
+  });
+}
+
 router.get('/player-ranking', requireAdminForPrivateCategory, async (req, res) => {
   setNoCache(res);
   try {
     const category = String(req.query.category || '').trim().toLowerCase();
     const rawLimit = Number(req.query.limit || 10);
-    const limit = [10, 20, 50].includes(rawLimit) ? rawLimit : 10;
+    const limit = Number.isFinite(rawLimit)
+      ? Math.min(Math.max(Math.trunc(rawLimit), 1), 500)
+      : 10;
     const edition = normalizeEdition(req.query.edition, { allowTotal: true, defaultEdition: 'total' });
     const sort = PLAYER_RANKING_SORT_FIELDS[String(req.query.sort || '').toLowerCase()] || 'rad';
     const order = String(req.query.order || '').toLowerCase() === 'asc' ? 'asc' : 'desc';
+    const currentCategoryOnly = ['1', 'true', 'yes', 'si'].includes(String(req.query.currentCategoryOnly || '').trim().toLowerCase());
+    const requestedRadFormula = String(req.query.radFormula || '').trim().toLowerCase();
 
     if (!category) {
       return res.status(400).json({ ok: false, error: 'Seleccioná una categoría.' });
@@ -4594,8 +4752,44 @@ router.get('/player-ranking', requireAdminForPrivateCategory, async (req, res) =
       ({ ranking: fullRanking, radContext } = buildRadRankingFromPlayerRows(eligibleRows));
     }
 
+    if (currentCategoryOnly) {
+      const activePlayerKeys = await getActivePlayerKeysByCategory(category);
+      const eligibleRows = filterRankingByPlayerKeys(fullRanking, activePlayerKeys);
+      totalRegisteredPlayers = activePlayerKeys.ids.size;
+      ({ ranking: fullRanking, radContext } = buildRadRankingFromPlayerRows(eligibleRows));
+    }
+
+    const useParticipationRad = category === 'primera'
+      && currentCategoryOnly
+      && ['participation', 'participacion'].includes(requestedRadFormula);
+    if (useParticipationRad) {
+      ({ ranking: fullRanking, radContext } = buildParticipationRadRankingFromPlayerRows(fullRanking));
+    }
+
     const totalActivePlayers = fullRanking.filter((item) => Number(item.played || 0) > 0).length;
     const ranking = sortPlayerRankingRows(fullRanking, sort, order).slice(0, limit);
+    const playerIds = ranking
+      .map((item) => Number(item.id || item.playerId || 0))
+      .filter((id) => Number.isInteger(id) && id > 0);
+    const photoByPlayerId = new Map();
+
+    if (playerIds.length) {
+      const { rows: photoRows } = await pool.query(
+        `SELECT id, foto_path FROM jugadores WHERE id = ANY($1::int[])`,
+        [Array.from(new Set(playerIds))]
+      );
+      photoRows.forEach((row) => {
+        const photoPath = String(row.foto_path || '').trim();
+        if (photoPath) {
+          photoByPlayerId.set(Number(row.id), `/api/players-admin/photo/${encodeURIComponent(photoPath)}`);
+        }
+      });
+    }
+
+    const rankingWithPhotos = ranking.map((item) => ({
+      ...item,
+      fotoUrl: photoByPlayerId.get(Number(item.id || item.playerId || 0)) || ''
+    }));
 
     return res.json({
       ok: true,
@@ -4605,12 +4799,14 @@ router.get('/player-ranking', requireAdminForPrivateCategory, async (req, res) =
       limit,
       sort,
       order,
+      currentCategoryOnly,
+      radFormula: useParticipationRad ? 'participation' : 'standard',
       total: ranking.length,
       totalRegisteredPlayers,
       totalActivePlayers,
       promotedPlayersExcluded,
       radContext,
-      ranking
+      ranking: rankingWithPhotos
     });
   } catch (err) {
     console.error('GET /player-ranking', err);
@@ -5163,6 +5359,13 @@ router.get('/team-query', requireAdminForPrivateCategory, async (req, res) => {
 
 
 module.exports = router;
+// Same Total/RAD ranking used by Consultas, without the display limit.
+module.exports.getTournamentRanking = async function (category) {
+  const { ranking } = await buildRadRankingForCategory(category, 'total');
+  const promoted = await getPromotedPlayerKeys(category);
+  const eligible = excludePromotedPlayers(ranking, promoted);
+  return sortPlayerRankingRows(buildRadRankingFromPlayerRows(eligible).ranking, 'rad', 'desc');
+};
 module.exports.__test = {
   mergePlayerSuggestions,
   playerSuggestionTeamsMatch,
@@ -5171,5 +5374,8 @@ module.exports.__test = {
   ensureRankingRowForPlayer,
   buildPlayerRowsFromResults,
   sortPlayerRankingRows,
-  collectLlavesMatchKeys
+  collectLlavesMatchKeys,
+  resolveResultMatchContext,
+  compareFullStatus,
+  buildLlavesAutoData
 };

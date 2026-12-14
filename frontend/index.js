@@ -48,6 +48,8 @@ function ensureManageTeamButton() {
 
   btn.classList.remove("btn-admin-salas");
   btn.classList.remove("btn-admin-team");
+  btn.classList.remove("btn-admin-torneo");
+  actions.classList.toggle("actions--torneo", role === "torneo" || sess?.category === "torneos");
 
   if (role === "admin") {
     btn.textContent = "Administrar equipos";
@@ -66,6 +68,14 @@ function ensureManageTeamButton() {
     btn.textContent = "Administrar sala";
     btn.href = `./salas/admin_salas.html?${params.toString()}`;
     btn.classList.add("btn-admin-salas");
+    btn.classList.remove("hidden");
+    return;
+  }
+
+  if (role === "torneo" || sess?.category === "torneos") {
+    btn.textContent = "Administrar torneo";
+    btn.href = "./torneos/privados.html";
+    btn.classList.add("btn-admin-torneo");
     btn.classList.remove("hidden");
     return;
   }
@@ -113,8 +123,8 @@ function ensureCrucesViewButton() {
   ensureAdminHeaderLink("btnCrucesView", "./cruces/cruces_fecha_view.html");
 }
 
-function redirectAfterLogin() {
-  const sess = readSession();
+function redirectAfterLogin(session = null) {
+  const sess = session || readSession();
   const role = (sess?.role || "").toLowerCase();
   const slug = sess?.slug || getSlug();
 
@@ -131,6 +141,11 @@ function redirectAfterLogin() {
     return;
   }
 
+  if (role === "torneo" || sess?.category === "torneos") {
+    location.href = "./torneos/privados.html";
+    return;
+  }
+
   if (slug) {
     location.href = `./templates/plantilla.html?team=${encodeURIComponent(slug)}`;
     return;
@@ -144,11 +159,17 @@ function setupAuthBridge() {
     if (event.origin !== window.location.origin) return;
     const data = event.data || {};
     if (data.type === "lpi:auth-success") {
+      const incomingSession = data.session;
+      if (incomingSession?.token) {
+        try {
+          localStorage.setItem("lpi.session", JSON.stringify(incomingSession));
+        } catch {}
+      }
       ensureManageTeamButton();
       ensureConsultasButton();
       ensureJugadoresViewButton();
       ensureCrucesViewButton();
-      redirectAfterLogin();
+      redirectAfterLogin(incomingSession);
     }
   });
 
@@ -809,24 +830,19 @@ function setupBannerPopupLinks() {
   });
 }
 
-function setupPromoSorteoModal() {
+function setupSorteoVideo() {
   const modal = document.getElementById('promoSorteoModal');
   const closeButton = document.getElementById('closePromoSorteo');
-  if (!modal || !closeButton) return;
+  const video = document.getElementById('promoSorteoPlayer');
+  if (!modal || !closeButton || !video) return;
 
-  const close = () => {
-    modal.close();
-  };
-
-  closeButton.addEventListener('click', close);
+  closeButton.addEventListener('click', () => modal.close());
   modal.addEventListener('click', (event) => {
-    if (event.target === modal) close();
+    if (event.target === modal) modal.close();
   });
-  modal.addEventListener('cancel', (event) => {
-    event.preventDefault();
-    close();
-  });
+  modal.addEventListener('close', () => video.pause());
   modal.showModal();
+  video.play().catch(() => {});
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -844,5 +860,5 @@ document.addEventListener("DOMContentLoaded", () => {
   setupAscensosLipaModal();
   setupFlyerImageZoom();
   setupBannerPopupLinks();
-  setupPromoSorteoModal();
+  setupSorteoVideo();
 });

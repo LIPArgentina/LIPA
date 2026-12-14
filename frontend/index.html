@@ -16,7 +16,8 @@
   </script>
 
   <link rel="stylesheet" href="/styles.css" />
-  <link rel="stylesheet" href="/index.css?v=flyer-heaven-2" />
+  <link rel="stylesheet" href="/index.css?v=video-sorteo-2" />
+  <link rel="stylesheet" href="/mesas-en-vivo.css?v=2" />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -28,6 +29,7 @@
 
     <div class="actions">
       <button id="btnBanner" class="btn btn-outline btn-sm hidden">Banner</button>
+      <button id="btnLiveTablesAdmin" class="btn btn-outline btn-sm hidden" type="button" aria-haspopup="dialog">En vivo</button>
       <a id="btnSorteoAdmin" class="btn btn-outline btn-sm hidden" href="./sorteo/sorteo_admin.html">Sorteo</a>
       <a id="btnConsultas" class="btn btn-outline btn-sm hidden" href="./consultas/consultas.html">Consultas</a>
       <a id="btnJugadoresView" class="btn btn-outline btn-sm hidden" href="./jugadores/jugadores_view.html">Jugadores</a>
@@ -39,6 +41,13 @@
       </div>
     </div>
   </header>
+
+  <nav id="liveTables" class="live-tables" aria-label="Transmisiones en vivo" hidden>
+    <a class="live-tables__link" data-live-table="5" target="_blank" rel="noopener noreferrer" aria-disabled="true">CÁMARA 1</a>
+    <a class="live-tables__link" data-live-table="6" target="_blank" rel="noopener noreferrer" aria-disabled="true">CÁMARA 2</a>
+    <a class="live-tables__link" data-live-table="7" target="_blank" rel="noopener noreferrer" aria-disabled="true">CÁMARA 3</a>
+    <a class="live-tables__link" data-live-table="8" target="_blank" rel="noopener noreferrer" aria-disabled="true">CÁMARA 4</a>
+  </nav>
 
   <div id="birthdayTicker" class="birthday-ticker hidden" aria-live="polite">
     <div id="birthdayTickerTrack" class="birthday-ticker__track"></div>
@@ -88,6 +97,46 @@
     </div>
   </div>
 
+  <dialog id="liveTablesModal" class="modal" aria-labelledby="liveTablesTitle">
+    <form id="liveTablesForm" class="modal__panel">
+      <div class="modal__header"><h3 id="liveTablesTitle">Cámaras en vivo</h3></div>
+      <div class="modal__body">
+        <p class="live-tables__help">Cambiá el nombre y el enlace de cada botón. Destildá «Mostrar en el inicio» para ocultar una cámara sin perder su configuración.</p>
+        <fieldset id="liveTablesFields" class="live-tables__fields" aria-label="Enlaces de las cámaras">
+          <fieldset class="live-tables__row" data-live-table-fields="5">
+            <legend>Cámara 1</legend>
+            <label>Nombre del botón <input class="field__control" name="label-5" data-live-label type="text" maxlength="60" placeholder="CÁMARA 1" /></label>
+            <label>Enlace <input class="field__control" name="href-5" data-live-href type="url" maxlength="2048" placeholder="https://" /></label>
+            <label class="live-tables__toggle"><input name="visible-5" data-live-visible type="checkbox" checked /> Mostrar en el inicio</label>
+          </fieldset>
+          <fieldset class="live-tables__row" data-live-table-fields="6">
+            <legend>Cámara 2</legend>
+            <label>Nombre del botón <input class="field__control" name="label-6" data-live-label type="text" maxlength="60" placeholder="CÁMARA 2" /></label>
+            <label>Enlace <input class="field__control" name="href-6" data-live-href type="url" maxlength="2048" placeholder="https://" /></label>
+            <label class="live-tables__toggle"><input name="visible-6" data-live-visible type="checkbox" checked /> Mostrar en el inicio</label>
+          </fieldset>
+          <fieldset class="live-tables__row" data-live-table-fields="7">
+            <legend>Cámara 3</legend>
+            <label>Nombre del botón <input class="field__control" name="label-7" data-live-label type="text" maxlength="60" placeholder="CÁMARA 3" /></label>
+            <label>Enlace <input class="field__control" name="href-7" data-live-href type="url" maxlength="2048" placeholder="https://" /></label>
+            <label class="live-tables__toggle"><input name="visible-7" data-live-visible type="checkbox" checked /> Mostrar en el inicio</label>
+          </fieldset>
+          <fieldset class="live-tables__row" data-live-table-fields="8">
+            <legend>Cámara 4</legend>
+            <label>Nombre del botón <input class="field__control" name="label-8" data-live-label type="text" maxlength="60" placeholder="CÁMARA 4" /></label>
+            <label>Enlace <input class="field__control" name="href-8" data-live-href type="url" maxlength="2048" placeholder="https://" /></label>
+            <label class="live-tables__toggle"><input name="visible-8" data-live-visible type="checkbox" checked /> Mostrar en el inicio</label>
+          </fieldset>
+        </fieldset>
+        <p id="liveTablesStatus" class="live-tables__status" role="status"></p>
+      </div>
+      <div class="modal__footer">
+        <button id="closeLiveTables" class="btn btn-ghost" type="button">Cerrar</button>
+        <button id="saveLiveTables" class="btn btn-primary" type="submit" disabled>Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="bannerModal" class="modal">
     <form method="dialog" class="modal__panel" id="bannerForm" autocomplete="off">
       <div class="modal__header">
@@ -134,21 +183,16 @@
 
   <dialog id="promoSorteoModal" class="promo-video-popup" aria-labelledby="promoSorteoTitle">
     <div class="promo-video-popup__panel">
-      <button id="closePromoSorteo" class="promo-video-popup__close" type="button" aria-label="Cerrar flyer">&times;</button>
-      <h2 id="promoSorteoTitle">Torneo Argentino Femenino</h2>
-      <div class="promo-video-popup__flyer">
-        <img
-          id="promoSorteoPlayer"
-          src="./assets/torneo-argentino-femenino-heaven.jpg"
-          alt="Torneo Argentino Femenino de Segunda y Tercera categoría en Heaven"
-        />
+      <button id="closePromoSorteo" class="promo-video-popup__close" type="button" aria-label="Cerrar video">&times;</button>
+      <h2 id="promoSorteoTitle">Sorteo LIPA</h2>
+      <div class="promo-video-popup__video">
+        <video id="promoSorteoPlayer" src="./assets/lipa-app-sorteo.mp4"
+          controls autoplay muted playsinline preload="metadata"
+          aria-label="Video promocional del sorteo del taco LIPA"></video>
       </div>
-      <a
-        class="promo-video-popup__action"
-        href="https://wa.me/5491156654539?text=hola%20vengo%20de%20LIPA%20para%20consultar%20por%20el%20torneo%20argentino%20femenino"
-        target="_blank"
-        rel="noopener noreferrer"
-      >CONSULTAS</a>
+      <p class="promo-video-popup__message">Descargá la APP y registrate gratis, ¡falta muy poco para el sorteo!</p>
+      <a class="promo-video-popup__action" href="https://play.google.com/store/apps/details?id=com.lipa.app"
+        target="_blank" rel="noopener noreferrer">Descargar en Google Play</a>
     </div>
   </dialog>
 
@@ -384,8 +428,9 @@
 
   <script src="./config.js?v=renewable-session-1"></script>
   <script type="module" src="./templates/banner.js" defer></script>
-  <script type="module" src="./app.js?v=renewable-session-1" defer></script>
-  <script type="module" src="./index.js?v=20261013-flyer-heaven-1" defer></script>
+  <script type="module" src="./app.js?v=auth-session-transfer-1" defer></script>
+  <script type="module" src="./index.js?v=video-sorteo-2" defer></script>
+  <script type="module" src="./mesas-en-vivo.js?v=4" defer></script>
   <script src="./developer-contact.js?v=20260811-1" defer></script>
 </body>
 </html>

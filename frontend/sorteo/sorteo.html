@@ -9,15 +9,16 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="sorteo.css?v=1">
+  <link rel="stylesheet" href="sorteo.css?v=2">
 </head>
 <body>
   <main class="raffle-page">
     <section class="hero-card" aria-labelledby="raffleTitle">
-      <video class="raffle-video" controls playsinline preload="metadata" poster="assets/beast-01.webp">
+      <video id="raffleVideo" class="raffle-video" controls playsinline preload="metadata" poster="assets/beast-01.webp">
         <source src="assets/sorteo.mp4" type="video/mp4">
         Tu dispositivo no puede reproducir este video.
       </video>
+      <a id="rafflePlayStore" class="raffle-play-store" href="market://details?id=com.lipa.app" hidden>Descargar en Google Play</a>
 
       <div class="raffle-copy">
         <img class="lipa-logo" src="../logo_liga.png" alt="LIPA">
@@ -81,6 +82,6 @@
   </dialog>
 
   <script src="../config.js"></script>
-  <script src="sorteo.js?v=1"></script>
+  <script src="sorteo.js?v=2"></script>
 </body>
 </html>

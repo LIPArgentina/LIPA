@@ -20,10 +20,6 @@
   const $radInfo = document.getElementById('btnRadInfo');
   const $radModal = document.getElementById('radModal');
   const $radClose = document.getElementById('btnRadClose');
-  const $radCalculationModal = document.getElementById('radCalculationModal');
-  const $radCalculationTitle = document.getElementById('radCalculationTitle');
-  const $radCalculationBody = document.getElementById('radCalculationBody');
-  const $radCalculationClose = document.getElementById('btnRadCalculationClose');
   const $playerPhotoModal = document.getElementById('playerPhotoModal');
   const $playerPhotoName = document.getElementById('playerPhotoName');
   const $playerPhotoImage = document.getElementById('playerPhotoImage');
@@ -150,33 +146,6 @@
         data-team-name="${escapeAttribute(name)}"
         data-team-edition="${escapeAttribute(edition)}"
         title="Consultar a ${escapeAttribute(name)}">${name}</button>`;
-  }
-
-  function radCalculationPayload(item = {}, context = null) {
-    const played = toNumber(item.played);
-    const wins = toNumber(item.wins);
-    const maxPlayed = toNumber(context?.maxPlayed);
-    const effectiveness = played > 0 ? wins / played : 0;
-    const participation = item.radParticipation !== undefined
-      ? toNumber(item.radParticipation)
-      : (maxPlayed > 0 ? played / maxPlayed : 0);
-    const denominator = effectiveness + participation;
-    const rad = item.rad !== undefined
-      ? toNumber(item.rad)
-      : (denominator > 0 ? ((2 * effectiveness * participation) / denominator) * 100 : 0);
-    return {
-      name: String(item.name || 'Jugador'), played, wins, maxPlayed,
-      effectiveness, participation, rad
-    };
-  }
-
-  function radDetailButtonMarkup(item = {}, context = null) {
-    const detail = encodeURIComponent(JSON.stringify(radCalculationPayload(item, context)));
-    const name = String(item.name || 'jugador');
-    return `<button class="rad-detail-button" type="button"
-      data-rad-calculation="${escapeAttribute(detail)}"
-      aria-label="Ver cálculo RAD de ${escapeAttribute(name)}"
-      title="Ver cálculo del RAD">${toNumber(item.rad).toFixed(1)}</button>`;
   }
 
   function closePlayerPhoto() {
@@ -358,7 +327,13 @@
       .filter((played) => played > 0);
 
     const maxPlayed = playedValues.length ? Math.max(...playedValues) : 0;
-    return { maxPlayed };
+    const avgPlayed = playedValues.length
+      ? playedValues.reduce((acc, played) => acc + played, 0) / playedValues.length
+      : 0;
+    const spread = maxPlayed > 0 ? (maxPlayed - avgPlayed) / maxPlayed : 0;
+    const force = 1 + spread;
+
+    return { maxPlayed, avgPlayed, spread, force };
   }
 
   function calculateRad(item, context) {
@@ -368,27 +343,23 @@
         effectiveness: round1(item.effectiveness),
         rad: round1(item.rad),
         radPenalty: round1(item.radPenalty || 1),
-        radParticipation: toNumber(item.radParticipation),
       };
     }
     const played = toNumber(item?.played);
     const wins = toNumber(item?.wins);
     const effectiveness = played > 0 ? (wins / played) * 100 : 0;
-    const effectivenessRatio = effectiveness / 100;
     const maxPlayed = toNumber(context?.maxPlayed);
-    const participation = maxPlayed > 0 ? played / maxPlayed : 0;
-    const denominator = effectivenessRatio + participation;
-    const rad = denominator > 0
-      ? ((2 * effectivenessRatio * participation) / denominator) * 100
-      : 0;
-    const adjustmentFactor = rad > 0 ? effectiveness / rad : 0;
+    const force = toNumber(context?.force) || 1;
+    const penalty = maxPlayed > 0 && played > 0
+      ? 1 + ((maxPlayed - played) / maxPlayed) * force
+      : 1;
+    const rad = penalty > 0 ? effectiveness / penalty : 0;
 
     return {
       ...item,
       effectiveness: round1(effectiveness),
       rad: round1(rad),
-      radPenalty: round1(adjustmentFactor),
-      radParticipation: participation,
+      radPenalty: round1(penalty),
     };
   }
 
@@ -414,38 +385,6 @@
     if (!$radModal) return;
     $radModal.hidden = true;
     document.body.classList.remove('modal-open');
-  }
-
-  function formatRadNumber(value, decimals = 4) {
-    return toNumber(value).toLocaleString('es-AR', {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: decimals
-    });
-  }
-
-  function openRadCalculation(button) {
-    if (!$radCalculationModal || !$radCalculationBody) return;
-    let detail;
-    try {
-      detail = JSON.parse(decodeURIComponent(button?.dataset?.radCalculation || ''));
-    } catch (_) {
-      return;
-    }
-    if ($radCalculationTitle) $radCalculationTitle.textContent = `Cálculo RAD · ${detail.name}`;
-    $radCalculationBody.innerHTML = `
-      <p><strong>EFEC</strong> = ${detail.wins} PG / ${detail.played} PJ = <b>${formatRadNumber(detail.effectiveness)} (${formatRadNumber(detail.effectiveness * 100, 2)}%)</b></p>
-      <p><strong>PARTICIPACIÓN</strong> = ${detail.played} PJ / ${formatRadNumber(detail.maxPlayed)} PJ máx. = <b>${formatRadNumber(detail.participation)} (${formatRadNumber(detail.participation * 100, 2)}%)</b></p>
-      <p class="rad-calculation-result"><strong>RAD</strong> = [2 × ${formatRadNumber(detail.effectiveness)} × ${formatRadNumber(detail.participation)} / (${formatRadNumber(detail.effectiveness)} + ${formatRadNumber(detail.participation)})] × 100 = <b>${formatRadNumber(detail.rad, 1)}</b></p>
-    `;
-    $radCalculationModal.hidden = false;
-    document.body.classList.add('modal-open');
-    $radCalculationClose?.focus();
-  }
-
-  function closeRadCalculation() {
-    if (!$radCalculationModal) return;
-    $radCalculationModal.hidden = true;
-    if ($radModal?.hidden !== false) document.body.classList.remove('modal-open');
   }
 
   function formatDate(iso) {
@@ -644,7 +583,7 @@
           <span>efectividad</span>
         </div>
         <div class="summary-count summary-rad">
-          <strong>${radDetailButtonMarkup({ ...player, name: player.name, played, wins: ganados, rad: radValue }, data?.radContext || null)}</strong>
+          <strong>${Number(radValue || 0).toFixed(1)}</strong>
           <span>RAD</span>
         </div>
       </div>
@@ -751,7 +690,7 @@
           <td class="player-name">${playerSearchButtonMarkup(item, '', currentRankingEdition)}</td>
           <td class="team-name">${teamSearchButtonMarkup(item.teamName, currentRankingEdition)}</td>
           <td class="num">${Number(item.played || 0)}</td>
-          <td class="num rad-score">${radDetailButtonMarkup(item, data?.radContext || null)}</td>
+          <td class="num rad-score" title="Rendimiento Ajustado Dinámico">${Number(item.rad || 0).toFixed(1)}</td>
           <td class="num">${Number(item.effectiveness || 0).toFixed(1)}%</td>
           <td class="num ok">${Number(item.wins || 0)}</td>
           <td class="num bad">${Number(item.losses || 0)}</td>
@@ -893,7 +832,7 @@
           <td class="player-name">${playerSearchButtonMarkup(item, team.name, getTeamEdition())}</td>
           <td class="team-name">${teamSearchButtonMarkup(item.teamName || team.name, getTeamEdition())}</td>
           <td class="num">${Number(item.played || 0)}</td>
-          ${showRad ? `<td class="num rad-score">${radDetailButtonMarkup(item, data?.radContext || null)}</td>` : ''}
+          ${showRad ? `<td class="num rad-score" title="Rendimiento Ajustado Dinámico">${Number(item.rad || 0).toFixed(1)}</td>` : ''}
           <td class="num">${Number(item.effectiveness || 0).toFixed(1)}%</td>
           <td class="num ok">${Number(item.wins || 0)}</td>
           <td class="num bad">${Number(item.losses || 0)}</td>
@@ -1278,16 +1217,7 @@
   $radModal?.addEventListener('click', (ev) => {
     if (ev.target === $radModal) closeRadModal();
   });
-  $radCalculationClose?.addEventListener('click', closeRadCalculation);
-  $radCalculationModal?.addEventListener('click', (ev) => {
-    if (ev.target === $radCalculationModal) closeRadCalculation();
-  });
   $ranking?.addEventListener('click', (ev) => {
-    const radButton = ev.target.closest('[data-rad-calculation]');
-    if (radButton) {
-      openRadCalculation(radButton);
-      return;
-    }
     const exportButton = ev.target.closest('[data-export-team]');
     if (exportButton) {
       exportTeamQueryToExcel();
@@ -1339,11 +1269,6 @@
     });
   });
   $summary?.addEventListener('click', (ev) => {
-    const radButton = ev.target.closest('[data-rad-calculation]');
-    if (radButton) {
-      openRadCalculation(radButton);
-      return;
-    }
     const photoButton = ev.target.closest('[data-player-photo]');
     if (photoButton) {
       openPlayerPhoto(photoButton).catch(() => {
@@ -1364,10 +1289,6 @@
   });
   document.addEventListener('keydown', (ev) => {
     if (ev.key !== 'Escape') return;
-    if ($radCalculationModal?.hidden === false) {
-      closeRadCalculation();
-      return;
-    }
     closeRadModal();
     closePlayerPhoto();
   });
@@ -1383,7 +1304,7 @@
     if (params.get('auto') !== '1') return;
     const category = String(params.get('category') || '').trim().toLowerCase();
     const player = String(params.get('player') || '').trim();
-    if (!['segunda', 'tercera'].includes(category) || (category === 'segunda' && !hasSecondAccess) || player.length < 2) return;
+    if (!['primera', 'segunda', 'tercera'].includes(category) || (category === 'segunda' && !hasSecondAccess) || player.length < 2) return;
     if ($category) $category.value = category;
     setConsultMode('individual');
     if ($player) $player.value = player;

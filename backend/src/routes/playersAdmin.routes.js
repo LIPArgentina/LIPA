@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const multer = require('multer');
 const sharp = require('sharp');
+const { validPhoto } = require('../torneoFoto');
 const pool = require('../../db');
 const { requireAdmin, requireSecondCategoryAccess } = require('../middleware/auth');
 
@@ -79,6 +80,81 @@ module.exports = function createPlayersAdminRouter(deps = {}) {
       usedIndexes.add(bestIndex);
       return true;
     });
+  }
+
+  function normalizeFuzzySearch(value) {
+    return normalizeText(value)
+      .replace(/[bv]/g, 'b');
+  }
+
+  function allowedSearchDistance(value) {
+    const length = String(value || '').length;
+    if (length <= 3) return 0;
+    if (length <= 5) return 1;
+    if (length <= 9) return 2;
+    return 3;
+  }
+
+  function fuzzyNameScore(query, candidate) {
+    const wanted = normalizeFuzzySearch(query);
+    const name = normalizeFuzzySearch(candidate);
+    if (!wanted || !name) return null;
+    if (name === wanted) return 0;
+    if (name.startsWith(wanted)) return 1;
+    if (name.includes(wanted)) return 2;
+
+    const wantedParts = wanted.split(' ').filter(Boolean);
+    const nameParts = name.split(' ').filter(Boolean);
+    if (!wantedParts.length || !nameParts.length) return null;
+
+    let totalDistance = 0;
+    const usedIndexes = new Set();
+    for (const part of wantedParts) {
+      let bestIndex = -1;
+      let bestDistance = Number.POSITIVE_INFINITY;
+      nameParts.forEach((candidatePart, index) => {
+        if (usedIndexes.has(index)) return;
+        const distance = candidatePart === part
+          ? 0
+          : (candidatePart.startsWith(part) ? 0 : editDistance(part, candidatePart));
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          bestIndex = index;
+        }
+      });
+      if (bestIndex < 0 || bestDistance > allowedSearchDistance(part)) return null;
+      usedIndexes.add(bestIndex);
+      totalDistance += bestDistance;
+    }
+
+    return 3 + totalDistance + Math.max(0, nameParts.length - wantedParts.length) * 0.05;
+  }
+
+  function rankPlayerSearchResults(players = [], query = '') {
+    const rawQuery = String(query || '').trim();
+    const wantedDni = normalizeDni(rawQuery);
+    const isDniSearch = wantedDni.length >= 2 && /^\D*\d[\d.\s-]*$/.test(rawQuery);
+
+    return players
+      .map((player) => {
+        const playerDni = normalizeDni(player?.dni || '');
+        let score = null;
+        if (isDniSearch && playerDni) {
+          if (playerDni === wantedDni) score = 0;
+          else if (playerDni.startsWith(wantedDni)) score = 1;
+          else if (playerDni.includes(wantedDni)) score = 2;
+        } else {
+          score = fuzzyNameScore(rawQuery, player?.nombre || player?.name || '');
+        }
+        return { player, score };
+      })
+      .filter((item) => item.score !== null)
+      .sort((a, b) =>
+        a.score - b.score ||
+        String(a.player?.nombre || '').localeCompare(String(b.player?.nombre || ''), 'es', { sensitivity: 'base' })
+      )
+      .slice(0, 80)
+      .map((item) => item.player);
   }
 
   async function getPlayerDisplayVariant(sourcePath, safeFilename) {
@@ -549,6 +625,10 @@ module.exports = function createPlayersAdminRouter(deps = {}) {
   }
 
   function requirePublicPlayerCategoryAccess(req, res, next) {
+    if (String(req.query.scope || '').trim().toLowerCase() === 'all') {
+      req.publicPlayerCategory = '';
+      return next();
+    }
     const category = normalizeCategory(req.query.category || 'tercera');
     if (!['primera', 'segunda', 'tercera'].includes(category)) {
       return res.status(400).json({ ok: false, error: 'Categoría inválida' });
@@ -799,9 +879,7 @@ module.exports = function createPlayersAdminRouter(deps = {}) {
     try {
       await ensureSchema();
       const q = String(req.query.q || '').trim();
-      const category = req.publicPlayerCategory;
-      const dni = normalizeDni(q);
-      const name = normalizeText(q);
+      const category = req.publicPlayerCategory || '';
       if (!q || q.length < 2) return res.json({ ok: true, players: [] });
 
       const result = await pool.query(
@@ -827,19 +905,14 @@ module.exports = function createPlayersAdminRouter(deps = {}) {
           ON je.jugador_id = j.id
          AND je.activo = true
         LEFT JOIN equipos e ON e.id = je.equipo_id
-        WHERE (
-          ($1 <> '' AND j.dni ILIKE $1 || '%')
-          OR ($2 <> '' AND j.nombre_normalizado ILIKE '%' || $2 || '%')
-          OR ($3 <> '' AND LOWER(j.nombre) ILIKE '%' || LOWER($3) || '%')
-        )
-          AND je.categoria = $4
+        WHERE ($1 = '' OR je.categoria = $1)
         ORDER BY j.nombre ASC, je.categoria ASC NULLS LAST
-        LIMIT 80
         `,
-        [dni, name, q, category]
+        [category]
       );
 
-      return res.json({ ok: true, players: canonicalizePlayerRows(result.rows) });
+      const players = canonicalizePlayerRows(result.rows);
+      return res.json({ ok: true, players: rankPlayerSearchResults(players, q) });
     } catch (err) {
       console.error('players-public/search', err);
       return res.status(500).json({ ok: false, error: err.message });
@@ -849,7 +922,7 @@ module.exports = function createPlayersAdminRouter(deps = {}) {
   router.get('/players-public/by-team', requirePublicPlayerCategoryAccess, async (req, res) => {
     try {
       await ensureSchema();
-      const category = req.publicPlayerCategory;
+      const category = req.publicPlayerCategory || '';
       const rawTeam = String(req.query.team || '').trim();
       const team = await resolveTeam(rawTeam, category);
       if (!team) return res.status(404).json({ ok: false, error: 'Equipo no encontrado' });
@@ -957,7 +1030,7 @@ module.exports = function createPlayersAdminRouter(deps = {}) {
           OR ($2 = '' AND $3 <> '' AND COALESCE(j.nombre_normalizado, '') = $3)
           OR j.id = $1
         )
-          AND je.categoria = $4
+          AND ($4 = '' OR je.categoria = $4)
         ORDER BY je.activo DESC, je.desde DESC NULLS LAST, je.id DESC
         `,
         [playerId, dni, normalizedName, category]
@@ -1874,6 +1947,201 @@ module.exports = function createPlayersAdminRouter(deps = {}) {
     }
   });
 
+  router.post('/players-admin/correct-identity-dni', requireAdmin, async (req, res) => {
+    const client = await pool.connect();
+    try {
+      await ensureSchema();
+      const playerIds = [...new Set(
+        (Array.isArray(req.body?.playerIds) ? req.body.playerIds : [req.body?.playerId])
+          .map((value) => Number(value))
+          .filter((value) => Number.isInteger(value) && value > 0)
+      )];
+      const newDni = normalizeDni(req.body?.dni);
+
+      if (!playerIds.length || playerIds.length > 20) {
+        return res.status(400).json({ ok: false, error: 'Jugadores inválidos' });
+      }
+      if (!newDni) return res.status(400).json({ ok: false, error: 'Falta el DNI correcto' });
+
+      await client.query('BEGIN');
+      const selected = await client.query(
+        `SELECT id, nombre, nombre_normalizado, dni
+           FROM jugadores
+          WHERE id = ANY($1::int[])
+          ORDER BY id
+          FOR UPDATE`,
+        [playerIds]
+      );
+
+      if (selected.rowCount !== playerIds.length) {
+        throw new Error('No se encontraron todos los registros del jugador. No se modificó nada.');
+      }
+
+      const identities = new Set(
+        selected.rows.map((row) => normalizeText(row.nombre_normalizado || row.nombre || ''))
+      );
+      if (identities.size !== 1 || identities.has('')) {
+        throw new Error('Los registros seleccionados no pertenecen a la misma identidad. No se modificó nada.');
+      }
+
+      const externalOwner = await client.query(
+        `SELECT id, nombre
+           FROM jugadores
+          WHERE dni = $1
+            AND NOT (id = ANY($2::int[]))
+          LIMIT 1`,
+        [newDni, playerIds]
+      );
+      if (externalOwner.rowCount) {
+        throw new Error('El DNI correcto ya pertenece a otro jugador. No se modificó nada.');
+      }
+
+      const updated = await client.query(
+        `UPDATE jugadores
+            SET dni = $1,
+                updated_at = NOW()
+          WHERE id = ANY($2::int[])
+          RETURNING id, nombre, dni`,
+        [newDni, playerIds]
+      );
+
+      await client.query('COMMIT');
+      return res.json({ ok: true, players: updated.rows });
+    } catch (err) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+      console.error('players-admin/correct-identity-dni', err);
+      return res.status(400).json({ ok: false, error: err.message || 'No se pudo corregir el DNI' });
+    } finally {
+      client.release();
+    }
+  });
+
+  router.post('/players-admin/merge-duplicate-identity', requireAdmin, async (req, res) => {
+    const client = await pool.connect();
+    try {
+      await ensureSchema();
+      const primaryPlayerId = Number(req.body?.primaryPlayerId);
+      const duplicatePlayerIds = [...new Set(
+        (Array.isArray(req.body?.duplicatePlayerIds) ? req.body.duplicatePlayerIds : [])
+          .map((value) => Number(value))
+          .filter((value) => Number.isInteger(value) && value > 0 && value !== primaryPlayerId)
+      )];
+      const playerIds = [primaryPlayerId, ...duplicatePlayerIds];
+      const dni = normalizeDni(req.body?.dni);
+
+      if (!Number.isInteger(primaryPlayerId) || primaryPlayerId <= 0 || !duplicatePlayerIds.length) {
+        return res.status(400).json({ ok: false, error: 'Registros duplicados inválidos' });
+      }
+      if (!dni) return res.status(400).json({ ok: false, error: 'Falta el DNI correcto' });
+
+      await client.query('BEGIN');
+      const selected = await client.query(
+        `SELECT id, nombre, nombre_normalizado, dni, fecha_nacimiento, foto_path, categoria_actual
+           FROM jugadores
+          WHERE id = ANY($1::int[])
+          ORDER BY id
+          FOR UPDATE`,
+        [playerIds]
+      );
+      if (selected.rowCount !== playerIds.length) {
+        throw new Error('No se encontraron todos los registros duplicados. No se modificó nada.');
+      }
+
+      const identities = new Set(
+        selected.rows.map((row) => normalizeText(row.nombre_normalizado || row.nombre || ''))
+      );
+      if (identities.size !== 1 || identities.has('')) {
+        throw new Error('Los registros no pertenecen a la misma identidad. No se modificó nada.');
+      }
+
+      const externalOwner = await client.query(
+        `SELECT id FROM jugadores
+          WHERE dni = $1
+            AND NOT (id = ANY($2::int[]))
+          LIMIT 1`,
+        [dni, playerIds]
+      );
+      if (externalOwner.rowCount) {
+        throw new Error('El DNI correcto ya pertenece a otro jugador. No se modificó nada.');
+      }
+
+      const associations = await client.query(
+        `SELECT id, jugador_id, categoria, activo
+           FROM jugador_equipos
+          WHERE jugador_id = ANY($1::int[])
+          ORDER BY CASE WHEN jugador_id = $2 THEN 0 ELSE 1 END, id`,
+        [playerIds, primaryPlayerId]
+      );
+      const activeCategories = new Set();
+      for (const association of associations.rows) {
+        if (!association.activo) continue;
+        const category = normalizeCategory(association.categoria);
+        if (activeCategories.has(category)) {
+          await client.query(
+            `UPDATE jugador_equipos
+                SET activo = false,
+                    hasta = COALESCE(hasta, CURRENT_DATE),
+                    updated_at = NOW()
+              WHERE id = $1`,
+            [association.id]
+          );
+        } else {
+          activeCategories.add(category);
+        }
+      }
+
+      const movedAssociations = await client.query(
+        `UPDATE jugador_equipos
+            SET jugador_id = $1,
+                updated_at = NOW()
+          WHERE jugador_id = ANY($2::int[])
+          RETURNING id`,
+        [primaryPlayerId, duplicatePlayerIds]
+      );
+
+      const movedReferences = {};
+      for (const table of ['jugador_resultados', 'torneo_inscripciones', 'torneo_visor_sesiones', 'torneo_avisos']) {
+        const exists = await client.query(`SELECT to_regclass($1) AS table_name`, [`public.${table}`]);
+        if (!exists.rows[0]?.table_name) continue;
+        const result = await client.query(
+          `UPDATE ${table} SET jugador_id = $1 WHERE jugador_id = ANY($2::int[])`,
+          [primaryPlayerId, duplicatePlayerIds]
+        );
+        movedReferences[table] = result.rowCount;
+      }
+
+      const profileSource = selected.rows.find((row) => Number(row.id) !== primaryPlayerId) || {};
+      await client.query(
+        `UPDATE jugadores
+            SET dni = $1,
+                fecha_nacimiento = COALESCE(fecha_nacimiento, $2::date),
+                foto_path = COALESCE(NULLIF(foto_path, ''), NULLIF($3, '')),
+                categoria_actual = COALESCE(NULLIF(categoria_actual, ''), NULLIF($4, '')),
+                updated_at = NOW()
+          WHERE id = $5`,
+        [dni, profileSource.fecha_nacimiento || null, profileSource.foto_path || '', profileSource.categoria_actual || '', primaryPlayerId]
+      );
+
+      await client.query(`DELETE FROM jugadores WHERE id = ANY($1::int[])`, [duplicatePlayerIds]);
+      await client.query('COMMIT');
+
+      const players = await readPlayer(primaryPlayerId);
+      return res.json({
+        ok: true,
+        player: players[0] || null,
+        mergedPlayerIds: duplicatePlayerIds,
+        movedAssociations: movedAssociations.rowCount,
+        movedReferences,
+      });
+    } catch (err) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+      console.error('players-admin/merge-duplicate-identity', err);
+      return res.status(400).json({ ok: false, error: err.message || 'No se pudieron consolidar los registros' });
+    } finally {
+      client.release();
+    }
+  });
+
   router.post('/players-admin/save', requireAdmin, (req, res) => {
     upload.single('foto')(req, res, async (err) => {
       if (err) return res.status(400).json({ ok: false, error: err.message || 'No se pudo subir la foto' });
@@ -2108,6 +2376,23 @@ module.exports = function createPlayersAdminRouter(deps = {}) {
     } finally {
       client.release();
     }
+  });
+
+  router.get('/torneo-foto/:id/:code', async (req, res) => {
+    const {id,code}=req.params;
+    if (!validPhoto(id,code)) return res.sendStatus(404);
+    res.locals.lecturaVisor=true;
+    try {
+      const {rows}=await pool.query(`SELECT j.foto_path FROM torneo_inscripciones i
+        JOIN jugadores j ON j.id=i.jugador_id WHERE i.id=$1 AND i.baja_at IS NULL`,[id]);
+      const filename=rows[0]?.foto_path;
+      if (!filename || filename!==safeName(path.basename(filename))) return res.sendStatus(404);
+      const variant=await getPlayerDisplayVariant(path.join(playersRoot,filename),filename);
+      res.set('Cross-Origin-Resource-Policy','cross-origin').set('Cache-Control','private, max-age=300');
+      return res.type('image/webp').sendFile(variant, error=>{
+        if (error && !res.headersSent) res.sendStatus(404);
+      });
+    } catch { return res.sendStatus(404); }
   });
 
   router.get('/players-admin/photo/:filename', async (req, res) => {

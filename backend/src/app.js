@@ -82,6 +82,9 @@ const isLocalRequest = (req) => {
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 1000,
+  // En la sede, muchos visores comparten IP y consultan la grilla continuamente.
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req,res) => res.locals.lecturaVisor === true,
   skip: (req) => {
     if (isLocalRequest(req)) return true;
 
@@ -91,6 +94,7 @@ const limiter = rateLimit({
 
 
     if (req.method === 'GET') {
+      if (req.path === '/live-tables') return true;
       if (req.path.startsWith('/fixture')) return true;
       if (req.path.startsWith('/llaves')) return true;
       if (req.path.startsWith('/admin/planillas')) return true;

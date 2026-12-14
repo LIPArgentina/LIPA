@@ -63,7 +63,13 @@ function wireIncomingAuthEvents() {
     if (event.origin !== window.location.origin) return;
     const data = event.data || {};
     if (data.type === "lpi:auth-success") {
-      renderSession(readSession());
+      const incomingSession = data.session;
+      if (incomingSession?.token) {
+        try {
+          localStorage.setItem(sessionKey, JSON.stringify(incomingSession));
+        } catch {}
+      }
+      renderSession(readSession() || incomingSession || null);
       window.dispatchEvent(new Event("login:success"));
     }
   });
@@ -90,6 +96,7 @@ function renderSession(sess) {
   if (!box) return;
 
   if (!sess) {
+    document.querySelector(".actions")?.classList.remove("actions--torneo");
     box.innerHTML = `
       <button id="btnIngresar" class="btn btn-primary">Ingresar</button>
     `;
@@ -111,10 +118,12 @@ function renderSession(sess) {
   `;
 
   const role = (sess.role || "").toLowerCase();
+  document.querySelector(".actions")?.classList.toggle("actions--torneo", role === "torneo" || sess.category === "torneos");
 
   if (btnAdminEquipos) {
     btnAdminEquipos.classList.remove("btn-admin-salas");
     btnAdminEquipos.classList.remove("btn-admin-team");
+    btnAdminEquipos.classList.remove("btn-admin-torneo");
   }
 
   if (role === "admin") {
@@ -149,6 +158,16 @@ function renderSession(sess) {
     if (btnBanner) btnBanner.classList.add("hidden");
     if (btnSorteoAdmin) btnSorteoAdmin.classList.add("hidden");
     if (brandCta) brandCta.textContent = `Hola, ${sess.displayName || "Sala"}!`;
+  } else if (role === "torneo" || sess.category === "torneos") {
+    if (btnAdminEquipos) {
+      btnAdminEquipos.textContent = "Administrar torneo";
+      btnAdminEquipos.href = "./torneos/privados.html";
+      btnAdminEquipos.classList.add("btn-admin-torneo");
+      btnAdminEquipos.classList.remove("hidden");
+    }
+    if (btnBanner) btnBanner.classList.add("hidden");
+    if (btnSorteoAdmin) btnSorteoAdmin.classList.add("hidden");
+    if (brandCta) brandCta.textContent = `Hola, ${sess.displayName || "Organizador"}!`;
   } else {
     const slug =
       sess.slug ||

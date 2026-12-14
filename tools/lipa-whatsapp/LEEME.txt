@@ -1,0 +1,20 @@
+LIPA · Tanda de WhatsApp (Chrome) · Versión 1.3.0
+
+INSTALAR O ACTUALIZAR
+1. Extraé el ZIP en una carpeta permanente. Si ya está instalada, reemplazá los archivos en esa misma carpeta.
+2. Abrí chrome://extensions. Para instalar: activá Modo desarrollador y elegí Cargar descomprimida. Para actualizar: pulsá Recargar en LIPA.
+3. Recargá Inscripciones de LIPA, aplicá los filtros y tocá Preparar tanda.
+
+PREPARAR LA TANDA
+En LIPA abrí Mensaje de difusión: escribí el texto y adjuntá una imagen JPG, PNG o WebP, o un video MP4 o WebM de hasta 16 MB. Guardá ambos antes de preparar la tanda. El contenido se conserva en el servidor para tu organizador, disponible desde cualquier dispositivo.
+Preparar tanda carga automáticamente el mensaje y adjunto guardados. El panel muestra una copia para revisar antes de iniciar. Para modificarla, volvé a Mensaje de difusión y prepará una nueva tanda. La copia de la tanda se conserva localmente; no cambia si luego editás el mensaje guardado.
+El mensaje guardado se usa como descripción de la imagen o video. Sin adjunto se conserva el funcionamiento anterior.
+Los contactos no tienen un límite por tanda; se omiten números vacíos, inválidos o repetidos desde LIPA. Revisá los números antes de iniciar.
+
+ENVIAR
+Abrí WhatsApp Web e iniciá sesión si hace falta. Tocá Iniciar envíos cuando hayas revisado todo. No uses la pestaña de envío durante la tanda. Detener cancela los siguientes envíos, pero no retira un mensaje ya enviado.
+La extensión comprueba el contacto, la descripción y la presencia del adjunto en el mensaje saliente. Ante un resultado dudoso se detiene sin reintentar; revisá el chat manualmente. Enviado no significa entregado ni leído.
+El registro distingue archivos diferentes aunque compartan nombre y texto. Se guarda en este navegador, no en la base de LIPA.
+
+La extensión usa el permiso debugger ya existente para los clics en la pestaña de WhatsApp y desconecta el control al terminar. La automatización depende de la interfaz de WhatsApp; puede requerir ajustes cuando cambie. No elimina el riesgo de restricciones de WhatsApp.
+No se envían datos a servicios de IA. Quitar la extensión elimina su registro local y sus adjuntos.
