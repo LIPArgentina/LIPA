@@ -1,5 +1,20 @@
 const PODIO_ASSET_BASE = '/assets/podios/';
 
+const VALIDATED_PODIUMS = {
+  'tercera:6': {
+    'OLDIES|VICTORIA|EL TREBOL': 'bola-9-tercera-1-oldies-2-victoria-3-el-trebol.png',
+    'OLDIES|VICTORIA|LOS PATOS DEL TREBOL': 'bola-9-tercera-1-oldies-2-victoria-3-los-patos-del-trebol.png',
+    'VICTORIA|OLDIES|EL TREBOL': 'bola-9-tercera-1-victoria-2-oldies-3-el-trebol.png',
+    'VICTORIA|OLDIES|LOS PATOS DEL TREBOL': 'bola-9-tercera-1-victoria-2-oldies-3-los-patos-del-trebol.png'
+  },
+  'segunda:7': {
+    'CHUAVECHITO|TAKOS PRO|ALBA': 'bola-10-segunda-1-chuavechito-2-takos-pro-3-alba.png',
+    'CHUAVECHITO|TAKOS PRO|THE WEST': 'bola-10-segunda-1-chuavechito-2-takos-pro-3-the-west.png',
+    'TAKOS PRO|CHUAVECHITO|ALBA': 'bola-10-segunda-1-takos-pro-2-chuavechito-3-alba.png',
+    'TAKOS PRO|CHUAVECHITO|THE WEST': 'bola-10-segunda-1-takos-pro-2-chuavechito-3-the-west.png'
+  }
+};
+
 const CATEGORY_CONFIG = {
   segunda: {
     rounds: [
@@ -76,7 +91,9 @@ function normalizeKey(value) {
     'TREBOL DE PACHECO': 'EL TREBOL DE PACHECO',
     'EL TREBOL MORENO': 'EL TREBOL',
     'TREBOL': 'EL TREBOL',
-    'ANEXO 2DA': 'ANEXO'
+    'ANEXO 2DA': 'ANEXO',
+    'TAKO\'S PRO': 'TAKOS PRO',
+    'TAKOSPRO': 'TAKOS PRO'
   };
 
   return aliases[upper] || upper;
@@ -91,7 +108,8 @@ function displayName(value) {
   const key = normalizeKey(value);
   const names = {
     '8910 BALL': '8910 Ball',
-    'EL TREBOL': 'El Trebol',
+    'EL TREBOL': 'El Trébol',
+    'LOS PATOS DEL TREBOL': 'Los Patos del Trébol',
     'EL TREBOL DE PACHECO': 'El Trebol de Pacheco',
     'ANEXO': 'Anexo',
     'MALENA': 'Malena',
@@ -249,11 +267,61 @@ async function fetchLlaves(category, edition = 6) {
     credentials: 'include'
   });
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data?.ok) throw new Error(data?.error || 'No se pudieron cargar las llaves');
+  if (!response.ok || !data?.ok || data.category !== category || Number(data.edition) !== Number(edition)) {
+    throw new Error(data?.error || 'No se pudieron cargar las llaves de la edición');
+  }
   return data.data;
 }
 
-function buildResult(category, data) {
+async function fetchValidatedMatches(category, fechaISO) {
+  const params = new URLSearchParams({ category, fechaISO });
+  const response = await fetch(`${getApiBase()}/cruces/results?${params}`, { cache: 'no-store' });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data?.ok || !Array.isArray(data.results)) {
+    throw new Error(data?.error || 'No se pudieron cargar los encuentros validados');
+  }
+  return data.results;
+}
+
+function validatedRound(round, category, results) {
+  const [scheduled] = round.legs;
+  const homeKey = normalizeKey(scheduled.home.team);
+  const awayKey = normalizeKey(scheduled.away.team);
+  const matches = results.filter(match => {
+    if (match?.validated !== true || match.tipo !== 'cruce' || match.category !== category || match.fechaISO !== scheduled.date) return false;
+    const local = normalizeKey(match.localName || match.localSlug);
+    const visitor = normalizeKey(match.visitanteName || match.visitanteSlug);
+    return (local === homeKey && visitor === awayKey) || (local === awayKey && visitor === homeKey);
+  });
+  if (matches.length !== 1) return null;
+
+  const [match] = matches;
+  const reversed = normalizeKey(match.localName || match.localSlug) === awayKey;
+  const [homeResult, awayResult] = reversed ? [match.visitante, match.local] : [match.local, match.visitante];
+  const score = [homeResult?.puntosTotales, awayResult?.puntosTotales, homeResult?.triangulosTotales, awayResult?.triangulosTotales];
+  if (!score.every(value => Number.isFinite(value) && value >= 0)) return null;
+  const [hp, ap, ht, at] = score;
+
+  return { id: round.id, legs: [{
+    home: { team: scheduled.home.team, puntos: hp, puntosExtra: ht },
+    away: { team: scheduled.away.team, puntos: ap, puntosExtra: at }
+  }] };
+}
+
+async function buildValidatedPodium(category, saved, images) {
+  const rounds = ['final', 'third'].map(id => getRound(saved, id));
+  const scheduled = rounds.map(round => round?.legs?.length === 1 ? round.legs[0] : null);
+  if (scheduled.some(leg => !leg || !/^\d{4}-\d{2}-\d{2}$/.test(leg.date) ||
+    !isRealTeam(leg.home?.team) || !isRealTeam(leg.away?.team) ||
+    normalizeKey(leg.home.team) === normalizeKey(leg.away.team))) return null;
+  const dates = [...new Set(scheduled.map(leg => leg.date))];
+  const resultsByDate = new Map(await Promise.all(dates.map(async date => [date, await fetchValidatedMatches(category, date)])));
+  const validated = rounds.map((round, index) => validatedRound(round, category, resultsByDate.get(scheduled[index].date)));
+  if (validated.some(round => !round)) return null;
+  return buildResult(category, { rounds: validated }, images);
+}
+
+function buildResult(category, data, images = CATEGORY_CONFIG[category].images) {
   const final = seriesWinner(getRound(data, 'final'));
   const third = seriesWinner(getRound(data, 'third'));
   if (!final.decided || !third.decided) return null;
@@ -261,7 +329,7 @@ function buildResult(category, data) {
   const championKey = normalizeKey(final.winner);
   const runnerUpKey = normalizeKey(final.loser);
   const thirdKey = normalizeKey(third.winner);
-  const imageName = CATEGORY_CONFIG[category].images[`${championKey}|${runnerUpKey}|${thirdKey}`];
+  const imageName = images[`${championKey}|${runnerUpKey}|${thirdKey}`];
   if (!imageName) return null;
 
   return {
@@ -277,8 +345,12 @@ function buildResult(category, data) {
 export async function loadPodiumResult(category, edition = 6) {
   if (!CATEGORY_CONFIG[category]) return null;
 
-  const data = getDefaultData(category);
   const saved = await fetchLlaves(category, edition);
+  const validatedImages = VALIDATED_PODIUMS[`${category}:${edition}`];
+  // Las finales nuevas no pueden reutilizar un podio histórico ni un marcador manual.
+  if (validatedImages) return buildValidatedPodium(category, saved, validatedImages);
+
+  const data = getDefaultData(category);
   mergeSavedData(data, saved);
 
   const savedResult = buildResult(category, data);

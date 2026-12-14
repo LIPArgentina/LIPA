@@ -1,4 +1,4 @@
-import { loadPodiumResult } from './podio_superliga.js?v=20261020-ediciones-1';
+import { loadPodiumResult } from './podio_superliga.js?v=20261214-podios-validados-1';
 
 function debounce(fn, wait = 100){
   let t;
@@ -515,18 +515,26 @@ async function renderPodium(){
 
   const requestId = ++podiumRequestId;
   const edition = selectedEdition;
-  mount.hidden = true;
-  mount.innerHTML = '';
+  if (mount.dataset.edition !== String(edition)) {
+    mount.hidden = true;
+    mount.replaceChildren();
+    mount.dataset.edition = String(edition);
+  }
 
   const result = await loadPodiumResult('tercera', edition).catch(() => null);
   if (requestId !== podiumRequestId || edition !== selectedEdition) return;
   if (!result) {
     mount.hidden = true;
-    mount.innerHTML = '';
+    mount.replaceChildren();
     return;
   }
 
-  mount.innerHTML = `<img src="${result.imageSrc}" alt="${result.imageAlt}" loading="eager">`;
+  if (mount.querySelector('img')?.getAttribute('src') !== result.imageSrc) {
+    const img = document.createElement('img');
+    img.src = result.imageSrc;
+    img.alt = result.imageAlt;
+    mount.replaceChildren(img);
+  }
   mount.hidden = false;
 }
 
@@ -631,10 +639,10 @@ async function init(){
     next.addEventListener('click', () => setStandingsStep(selectedStandingsIndex + 1));
   }
 
+  startPodiumRefresh();
   try {
     await Promise.all([fetchFixture('ida'), fetchFixture('vuelta')]);
     selectAvailableFixture();
-    startPodiumRefresh();
     buildStandingsSteps();
     populateStandingsControls();
     renderStandings();
