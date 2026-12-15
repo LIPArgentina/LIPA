@@ -2,8 +2,10 @@ import { apiFetch } from './api.js';
 
 const PUBLIC_REFRESH_MS = 10_000;
 const PUBLIC_TIMEOUT_MS = 8_000;
+const NOTICE_MS = 2_000;
 const tableButtons = [...document.querySelectorAll('[data-live-table]')];
 const liveTables = document.getElementById('liveTables');
+const notice = document.getElementById('liveTablesNotice');
 const editButton = document.getElementById('btnLiveTablesAdmin');
 const dialog = document.getElementById('liveTablesModal');
 const form = document.getElementById('liveTablesForm');
@@ -20,6 +22,8 @@ const rows = [...fields.querySelectorAll('[data-live-table-fields]')].map(row =>
 let savedRevision = 0;
 let refreshing = false;
 let saving = false;
+let displayedTables;
+let noticeTimeout;
 
 function isAdmin() {
   const session = window.LPI_AUTH?.readSession?.();
@@ -30,12 +34,14 @@ function cameraLabel(table, label) {
   return !label || label === `MESA ${table} EN VIVO` ? `CÁMARA ${Number(table) - 4}` : label;
 }
 
-function renderTables(tables) {
+function renderTables(tables, confirmed = true) {
+  displayedTables = tables;
   for (const button of tableButtons) {
     const table = button.dataset.liveTable;
-    const { label, href, visible } = tables[table] || {};
+    const { label, href, visible, liveState } = tables[table] || {};
     const caption = cameraLabel(table, label);
-    if (button.textContent !== caption) button.textContent = caption;
+    const captionNode = button.querySelector('[data-live-caption]');
+    if (captionNode.textContent !== caption) captionNode.textContent = caption;
     button.hidden = visible === false;
     let url;
     try {
@@ -45,17 +51,45 @@ function renderTables(tables) {
       }
     } catch (_) {}
 
-    if (url) {
+    const state = !url ? 'offline'
+      : confirmed && ['live', 'offline'].includes(liveState) ? liveState
+      : 'unknown';
+    button.dataset.liveState = state;
+    const description = { live: 'en vivo', offline: 'sin transmisión', unknown: 'estado sin confirmar' };
+    button.setAttribute('aria-label', `${caption}, ${description[state]}`);
+
+    if (state === 'live') {
       button.href = url.href;
-      button.removeAttribute('aria-disabled');
-      button.removeAttribute('title');
+      button.removeAttribute('role');
+      button.removeAttribute('tabindex');
     } else {
       button.removeAttribute('href');
-      button.setAttribute('aria-disabled', 'true');
-      button.title = 'Sin transmisión disponible';
+      button.setAttribute('role', 'button');
+      button.setAttribute('tabindex', '0');
     }
   }
   liveTables.hidden = tableButtons.every(button => button.hidden);
+}
+
+function showNotice(state) {
+  window.clearTimeout(noticeTimeout);
+  notice.textContent = state === 'unknown'
+    ? 'No pudimos confirmar si este canal está en vivo. ¡Intentá en un rato!'
+    : 'este canal no está transmitiendo ahora, intentá en un rato!';
+  noticeTimeout = window.setTimeout(() => { notice.textContent = ''; }, NOTICE_MS);
+}
+
+for (const button of tableButtons) {
+  button.addEventListener('click', event => {
+    if (button.dataset.liveState === 'live') return;
+    event.preventDefault();
+    showNotice(button.dataset.liveState);
+  });
+  button.addEventListener('keydown', event => {
+    if (button.dataset.liveState === 'live' || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    if (!event.repeat) showNotice(button.dataset.liveState);
+  });
 }
 
 function populate(tables) {
@@ -91,7 +125,8 @@ async function refreshPublicTables() {
     });
     if (!saving && savedRevision === revision) renderTables(tables);
   } catch (_) {
-    // Keep the last known buttons until the next successful read.
+    // Keep the configuration, but stop advertising live streams we can't verify.
+    if (displayedTables && !saving && savedRevision === revision) renderTables(displayedTables, false);
   } finally {
     window.clearTimeout(timeout);
     refreshing = false;
@@ -149,7 +184,15 @@ form.addEventListener('submit', async event => {
       body: JSON.stringify({ tables })
     });
     savedRevision++;
-    renderTables(saved);
+    const updatedTables = Object.fromEntries(Object.entries(saved).map(([table, item]) => {
+      const previous = displayedTables?.[table];
+      // A renamed camera can retain its status; a changed link must be checked again.
+      const liveState = item.visible && previous?.visible && previous.href === item.href
+        ? tableButtons.find(button => button.dataset.liveTable === table)?.dataset.liveState
+        : undefined;
+      return [table, { ...item, liveState }];
+    }));
+    renderTables(updatedTables);
     populate(saved);
     setStatus('Configuración guardada.', 'success');
   } catch (error) {
@@ -157,6 +200,7 @@ form.addEventListener('submit', async event => {
   } finally {
     saving = false;
     fields.disabled = saveButton.disabled = closeButton.disabled = false;
+    refreshPublicTables();
   }
 });
 
