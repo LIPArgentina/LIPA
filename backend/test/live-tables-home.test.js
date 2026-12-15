@@ -73,10 +73,7 @@ test('a los visitantes se les actualizan los botones sin recargar ni alterar el 
     if (options.method === 'PUT') tables = JSON.parse(options.body).tables;
     const result = structuredClone(tables);
     if (endpoint === '/api/live-tables' && !options.method) {
-      for (const item of Object.values(result)) {
-        if (!item.visible) item.href = '';
-        item.liveState = item.href ? 'live' : 'offline';
-      }
+      for (const item of Object.values(result)) if (!item.visible) item.href = '';
     }
     return { ok: true, json: async () => ({ ok: true, tables: result }) };
   };
@@ -105,8 +102,8 @@ test('a los visitantes se les actualizan los botones sin recargar ni alterar el 
   offline = true;
   await visitor.tick();
   assert.equal(visitor.buttons[0].caption.textContent, 'Final en vivo');
-  assert.equal(visitor.buttons[0].href, undefined);
-  assert.equal(visitor.buttons[0].dataset.liveState, 'unknown');
+  assert.equal(visitor.buttons[0].href, 'https://example.com/primera');
+  assert.equal(visitor.buttons[0].dataset.liveState, 'live');
   offline = false;
   await visitor.tick();
   assert.equal(visitor.buttons[0].href, 'https://example.com/segunda');
@@ -122,12 +119,12 @@ test('a los visitantes se les actualizan los botones sin recargar ni alterar el 
   assert.equal(visitor.buttons[0].href, undefined);
 });
 
-test('solo una cámara confirmada abre su enlace; el aviso de las demás dura dos segundos', async () => {
-  const href = 'https://youtu.be/a1234567890';
-  let liveState = 'offline';
+test('el enlace activa la cámara sin consultar a YouTube; sin enlace avisa durante dos segundos', async () => {
+  const stream = 'https://example.com/en-vivo';
+  let href = '';
   const { ids, buttons, tick, advance } = openHome(async () => ({
     ok: true,
-    json: async () => ({ ok: true, tables: { 5: { href, visible: true, liveState } } })
+    json: async () => ({ ok: true, tables: { 5: { href, visible: true } } })
   }));
   await new Promise(setImmediate);
   const button = buttons[0];
@@ -148,16 +145,21 @@ test('solo una cámara confirmada abre su enlace; el aviso de las demás dura do
   advance(1);
   assert.equal(toast.textContent, '');
 
-  liveState = 'live';
+  href = stream;
   await tick();
   assert.equal(button.dataset.liveState, 'live');
-  assert.equal(button.href, href);
+  assert.equal(button.href, stream);
   assert.equal(button.attrs.role, undefined);
   click();
   assert.equal(prevented, 2);
   assert.equal(toast.textContent, '');
 
-  liveState = 'offline';
+  href = '';
+  await tick();
+  assert.equal(button.dataset.liveState, 'offline');
+  assert.equal(button.href, undefined);
+
+  href = 'javascript:alert(1)';
   await tick();
   assert.equal(button.dataset.liveState, 'offline');
   assert.equal(button.href, undefined);

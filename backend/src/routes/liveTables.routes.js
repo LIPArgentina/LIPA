@@ -1,6 +1,5 @@
 const express = require('express');
 const { requireAdmin } = require('../middleware/auth');
-const { createYouTubeLiveStatus, videoId } = require('../services/youtubeLiveStatus');
 
 const TABLES = [5, 6, 7, 8];
 const MAX_URL_LENGTH = 2048;
@@ -48,10 +47,7 @@ function responseFor(tables, admin) {
   return { ok: true, tables: items, links };
 }
 
-module.exports = function createLiveTablesRouter({
-  pool = require('../../db'),
-  lookupLiveStatus = createYouTubeLiveStatus()
-} = {}) {
+module.exports = function createLiveTablesRouter({ pool = require('../../db') } = {}) {
   const router = express.Router();
   let storageReady;
   let publicCache = null;
@@ -108,25 +104,11 @@ module.exports = function createLiveTablesRouter({
     return pending;
   }
 
-  async function loadPublicStatus() {
-    const snapshot = await loadPublicTables();
-    const states = await lookupLiveStatus(Object.values(snapshot.links).filter(Boolean));
-    // A save may have changed or hidden a camera during the YouTube request.
-    const settings = publicCache.data;
-    const tables = Object.fromEntries(TABLES.map(table => {
-      const item = settings.tables[table];
-      const state = states[videoId(item.href)];
-      const liveState = !item.href ? 'offline' : ['live', 'offline'].includes(state) ? state : 'unknown';
-      return [table, { ...item, liveState }];
-    }));
-    return { ...settings, tables };
-  }
-
   function readTables(admin) {
     return async (_req, res) => {
       res.set('Cache-Control', 'no-store');
       try {
-        return res.json(admin ? responseFor(await loadStoredTables(), true) : await loadPublicStatus());
+        return res.json(admin ? responseFor(await loadStoredTables(), true) : await loadPublicTables());
       } catch (error) {
         console.error('GET /api/live-tables', error);
         return res.status(500).json({ ok: false, error: 'No se pudieron cargar los enlaces de las cámaras.' });

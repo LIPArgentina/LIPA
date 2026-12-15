@@ -37,13 +37,7 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
   };
   const app = express();
   app.use(express.json());
-  app.use('/api', createLiveTablesRouter({
-    pool,
-    lookupLiveStatus: async hrefs => {
-      assert(!hrefs.includes(''));
-      return { a1234567890: 'live' };
-    }
-  }));
+  app.use('/api', createLiveTablesRouter({ pool }));
   const server = app.listen(0, '127.0.0.1');
   try {
     await new Promise((resolve, reject) => server.once('listening', resolve).once('error', reject));
@@ -66,9 +60,9 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
     assert.deepEqual(await repeated.json(), original);
     assert.equal(reads, 1);
     assert.deepEqual(original.links, { 5: 'https://example.com/anterior', 6: '', 7: '', 8: '' });
-    assert.deepEqual(original.tables[5], { href: original.links[5], label: 'CÁMARA 1', visible: true, liveState: 'unknown' });
+    assert.deepEqual(original.tables[5], { href: original.links[5], label: 'CÁMARA 1', visible: true });
     assert.equal(original.tables[6].label, 'CÁMARA 2');
-    assert.deepEqual(original.tables[7], { href: '', label: 'Transmisión principal', visible: false, liveState: 'offline' });
+    assert.deepEqual(original.tables[7], { href: '', label: 'Transmisión principal', visible: false });
     const tables = original.tables;
     assert.equal((await getAdmin()).status, 401);
     assert.equal((await getAdmin(team)).status, 403);
@@ -88,18 +82,17 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
     const save = await put({
       ...tables,
       5: { ...tables[5], label: '  FINAL EN VIVO  ', visible: false },
-      8: { ...tables[8], label: '', href: 'https://youtu.be/a1234567890' }
+      8: { ...tables[8], label: '', href: 'https://example.com/mesa8' }
     }, admin);
     assert.equal(save.status, 200);
     const saved = await save.json();
     assert.deepEqual(saved.tables[5], { label: 'FINAL EN VIVO', visible: false, href: original.links[5] });
     assert.equal(saved.tables[8].label, 'CÁMARA 4');
-    assert.deepEqual(saved.tables[7], { href: '', label: 'Transmisión principal', visible: false });
+    assert.deepEqual(saved.tables[7], original.tables[7]);
     const publicData = await (await fetch(url)).json();
     assert.equal(reads, 1);
-    assert.deepEqual(publicData.tables[5], { ...saved.tables[5], href: '', liveState: 'offline' });
+    assert.deepEqual(publicData.tables[5], { ...saved.tables[5], href: '' });
     assert.equal(publicData.links[5], '');
-    assert.equal(publicData.tables[8].liveState, 'live');
     assert.deepEqual(await (await getAdmin(admin)).json(), saved);
     const outdated = await fetch(url, {
       method: 'PUT',
@@ -109,7 +102,7 @@ test('conserva los enlaces existentes y permite renombrar, ocultar y restaurar l
     assert.equal(outdated.status, 400);
     saved.tables[5].visible = true;
     assert.equal((await put(saved.tables, admin)).status, 200);
-    assert.deepEqual((await (await fetch(url)).json()).tables[5], { ...saved.tables[5], liveState: 'unknown' });
+    assert.deepEqual((await (await fetch(url)).json()).tables[5], { ...saved.tables[5] });
     assert.equal(writes, 2);
   } finally {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
