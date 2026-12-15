@@ -1,7 +1,9 @@
 const express = require('express');
 const { requireAdmin } = require('../middleware/auth');
 
-const TABLES = [5, 6, 7, 8];
+const TABLES = [5, 6, 7, 8, 9, 10];
+const TABLE_RANGE = `CHECK (table_number BETWEEN ${TABLES[0]} AND ${TABLES.at(-1)})`;
+const TABLE_VALUES = TABLES.map((table, i) => `(${table}, $${3 * i + 1}, $${3 * i + 2}, $${3 * i + 3})`).join(', ');
 const MAX_URL_LENGTH = 2048;
 const MAX_LABEL_LENGTH = 60;
 const PUBLIC_CACHE_MS = 3000;
@@ -56,13 +58,15 @@ module.exports = function createLiveTablesRouter({ pool = require('../../db') } 
   function ensureStorage() {
     storageReady ||= pool.query(`
       CREATE TABLE IF NOT EXISTS home_live_table_links (
-        table_number SMALLINT PRIMARY KEY CHECK (table_number BETWEEN 5 AND 8),
+        table_number SMALLINT PRIMARY KEY ${TABLE_RANGE},
         href TEXT NOT NULL DEFAULT ''
       )
     `).then(() => pool.query(`
       ALTER TABLE home_live_table_links
         ADD COLUMN IF NOT EXISTS label TEXT NOT NULL DEFAULT '',
-        ADD COLUMN IF NOT EXISTS visible BOOLEAN NOT NULL DEFAULT TRUE
+        ADD COLUMN IF NOT EXISTS visible BOOLEAN NOT NULL DEFAULT TRUE,
+        DROP CONSTRAINT IF EXISTS home_live_table_links_table_number_check,
+        ADD CONSTRAINT home_live_table_links_table_number_check ${TABLE_RANGE}
     `)).catch(error => {
       storageReady = null;
       throw error;
@@ -132,7 +136,7 @@ module.exports = function createLiveTablesRouter({ pool = require('../../db') } 
       await ensureStorage();
       await pool.query(`
         INSERT INTO home_live_table_links (table_number, href, label, visible)
-        VALUES (5, $1, $2, $3), (6, $4, $5, $6), (7, $7, $8, $9), (8, $10, $11, $12)
+        VALUES ${TABLE_VALUES}
         ON CONFLICT (table_number) DO UPDATE SET
           href = EXCLUDED.href, label = EXCLUDED.label, visible = EXCLUDED.visible
       `, TABLES.flatMap(table => [tables[table].href, tables[table].label, tables[table].visible]));
