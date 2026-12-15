@@ -51,7 +51,11 @@
     const logo = el('img', 'raffle-promo__logo');
     logo.src = '/logo_liga.png';
     logo.alt = 'Escudo de LIPA';
-    copy.append(logo, el('p', 'raffle-promo__kicker', winner ? 'Ganador del sorteo' : 'Sorteo LIPA'), el('h2', 'raffle-promo__title', heading));
+    const title = el('h2', 'raffle-promo__title', winner ? '' : heading);
+    if (winner) {
+      title.append('¡Felicitaciones a ', el('strong', '', state.nombre), `, DNI terminado en ${state.dniFinal}, ganador del sorteo del taco de salto y apertura de LIPA!`);
+    }
+    copy.append(logo, el('p', 'raffle-promo__kicker', winner ? 'Ganador del sorteo' : 'Sorteo LIPA'), title);
     if (winner) {
       copy.append(el('p', 'raffle-promo__contact', 'Para coordinar el retiro del premio, comunicate con Javier al 11 5161-0569.'));
     } else {

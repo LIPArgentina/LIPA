@@ -91,7 +91,7 @@ test('la página pública no tiene formulario y los tres avisos reutilizan el mi
   assert.match(page, /15 de diciembre de 2026/);
   assert.match(page, /Bases y condiciones/);
   assert.equal([...page.matchAll(/src="assets\/beast-\d{2}\.webp"/g)].length, 8);
-  for (const file of ['sorteo/sorteo.html', 'index.html', 'anuncios/sorteo-app.html']) assert.match(read(file), /aviso\.js\?v=1/);
+  for (const file of ['sorteo/sorteo.html', 'index.html', 'anuncios/sorteo-app.html']) assert.match(read(file), /aviso\.js\?v=2/);
   assert.match(read('sorteo/aviso.js'), /youtube\.com\/@lipa-arg/);
   assert.match(read('sorteo/aviso.js'), /Javier al 11 5161-0569/);
   assert.doesNotMatch(read('anuncios/sorteo-app.html'), /Copiar enlace|<video/);
