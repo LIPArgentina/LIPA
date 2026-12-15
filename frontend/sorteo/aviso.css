@@ -17,7 +17,6 @@
 }
 .raffle-promo__action:hover{background:#ffe18b;color:#201409}
 .raffle-promo__action:focus-visible{outline:2px solid #fff;outline-offset:3px}
-.raffle-promo--winner{background:radial-gradient(ellipse at 90% 50%,#2f2414,#11131a 68%,#0b0e15)}
 [data-raffle-popup] .raffle-promo{grid-template-columns:1fr}
 [data-raffle-popup] .raffle-promo__visual{border-right:0;border-bottom:1px solid #735f39}
 [data-raffle-popup] .raffle-promo__prize{max-height:min(34vh,285px)}
@@ -28,3 +27,24 @@
   .raffle-promo__visual{border-right:0;border-bottom:1px solid #735f39}
   .raffle-promo__prize{max-height:min(41vh,360px)}
 }
+.raffle-promo--winner{
+  grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(clamp(140px,34vw,260px),1fr) minmax(min-content,1fr);
+  isolation:isolate;background:#0b0e15;
+}
+.raffle-promo--winner .raffle-promo__visual{
+  grid-area:1/1/3/2;position:relative;display:block;border:0;
+}
+.raffle-promo--winner .raffle-promo__prize{
+  position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:cover;object-position:center 45%;
+}
+.raffle-promo--winner .raffle-promo__visual::after{
+  content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,transparent 23%,rgba(7,9,15,.35) 44%,rgba(7,9,15,.87) 68%,#080b13 100%);
+}
+.raffle-promo--winner .raffle-promo__copy{
+  grid-area:2/1/3/2;position:relative;z-index:1;align-content:end;
+  background:linear-gradient(180deg,transparent,rgba(7,9,15,.48) 20%,rgba(7,9,15,.88));
+  padding-inline:clamp(14px,6vw,36px);text-shadow:0 1px 5px #000;
+}
+.raffle-promo--winner .raffle-promo__action{width:min(100%,320px);text-shadow:none}
+[data-raffle-popup] .raffle-promo--winner{grid-template-rows:minmax(clamp(115px,29vh,195px),1fr) auto}
