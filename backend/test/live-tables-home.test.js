@@ -6,7 +6,14 @@ const vm = require('node:vm');
 
 const script = fs.readFileSync(path.join(__dirname, '../../frontend/mesas-en-vivo.js'), 'utf8')
   .replace(/^import [^\n]*\n/, '');
-const numbers = ['5', '6', '7', '8'];
+const home = fs.readFileSync(path.join(__dirname, '../../frontend/index.html'), 'utf8');
+const numbers = [...home.matchAll(/\bdata-live-table="(\d+)"/g)].map(match => match[1]);
+
+test('las seis cámaras tienen botón público y controles de edición', () => {
+  assert.deepEqual(numbers, ['5', '6', '7', '8', '9', '10']);
+  const editable = [...home.matchAll(/\bdata-live-table-fields="(\d+)"/g)].map(match => match[1]);
+  assert.deepEqual(editable, numbers);
+});
 
 function node(props = {}) {
   return Object.assign({
@@ -83,7 +90,9 @@ test('a los visitantes se les actualizan los botones sin recargar ni alterar el 
   assert.equal(visitor.ids.liveTables.hidden, true);
 
   await editor.ids.btnLiveTablesAdmin.listeners.click();
-  const [row] = editor.rows;
+  const row = editor.rows[5];
+  const visitorButton = visitor.buttons[5];
+  const editorButton = editor.buttons[5];
   row.querySelector('[data-live-label]').value = 'Final en vivo';
   row.querySelector('[data-live-href]').value = 'https://example.com/primera';
   row.querySelector('[data-live-visible]').checked = true;
@@ -91,32 +100,42 @@ test('a los visitantes se les actualizan los botones sin recargar ni alterar el 
   assert.equal(visitor.ids.liveTables.hidden, true);
   await visitor.tick();
   assert.equal(visitor.ids.liveTables.hidden, false);
-  assert.equal(visitor.buttons[0].caption.textContent, 'Final en vivo');
-  assert.equal(visitor.buttons[0].href, 'https://example.com/primera');
+  assert.equal(visitorButton.caption.textContent, 'Final en vivo');
+  assert.equal(visitorButton.href, 'https://example.com/primera');
 
   row.querySelector('[data-live-label]').value = 'Borrador sin guardar';
-  tables[5].href = 'https://example.com/segunda';
+  tables[10].href = 'https://example.com/segunda';
   await editor.tick();
-  assert.equal(editor.buttons[0].href, 'https://example.com/segunda');
+  assert.equal(editorButton.href, 'https://example.com/segunda');
   assert.equal(row.querySelector('[data-live-label]').value, 'Borrador sin guardar');
   offline = true;
   await visitor.tick();
-  assert.equal(visitor.buttons[0].caption.textContent, 'Final en vivo');
-  assert.equal(visitor.buttons[0].href, 'https://example.com/primera');
-  assert.equal(visitor.buttons[0].dataset.liveState, 'live');
+  assert.equal(visitorButton.caption.textContent, 'Final en vivo');
+  assert.equal(visitorButton.href, 'https://example.com/primera');
+  assert.equal(visitorButton.dataset.liveState, 'live');
   offline = false;
   await visitor.tick();
-  assert.equal(visitor.buttons[0].href, 'https://example.com/segunda');
+  assert.equal(visitorButton.href, 'https://example.com/segunda');
 
-  tables[5].visible = false;
+  tables[10].visible = false;
   visitor.document.hidden = true;
   await visitor.tick();
-  assert.equal(visitor.buttons[0].hidden, false);
+  assert.equal(visitorButton.hidden, false);
   visitor.document.hidden = false;
   await visitor.document.listeners.visibilitychange();
-  assert.equal(visitor.buttons[0].hidden, true);
+  assert.equal(visitorButton.hidden, true);
   assert.equal(visitor.ids.liveTables.hidden, true);
-  assert.equal(visitor.buttons[0].href, undefined);
+  assert.equal(visitorButton.href, undefined);
+});
+
+test('durante el despliegue la portada no ofrece cámaras que la API anterior todavía no admite', async () => {
+  const tables = Object.fromEntries(numbers.slice(0, 4).map(table => [table, { label: '', href: '', visible: true }]));
+  const { ids, buttons } = openHome(async () => ({ ok: true, json: async () => ({ ok: true, tables }) }), true);
+  await new Promise(setImmediate);
+  assert.deepEqual(buttons.map(button => button.hidden), [false, false, false, false, true, true]);
+  await ids.btnLiveTablesAdmin.listeners.click();
+  assert.equal(ids.saveLiveTables.disabled, true);
+  assert.match(ids.liveTablesStatus.textContent, /todavía no incluye todas las cámaras/);
 });
 
 test('el enlace activa la cámara sin consultar a YouTube; sin enlace avisa durante dos segundos', async () => {
