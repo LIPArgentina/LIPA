@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sorteo LIPA</title>
-  <link rel="stylesheet" href="./sorteo-app.css?v=4">
+  <link rel="stylesheet" href="./sorteo-app.css?v=5">
+  <link rel="stylesheet" href="/sorteo/aviso.css?v=1">
 </head>
 <body>
-  <main class="sorteo-app">
-    <video src="/assets/lipa-app-sorteo.mp4" controls autoplay muted playsinline preload="metadata"
-      aria-label="Video promocional del sorteo del taco LIPA"></video>
-  </main>
+  <main class="sorteo-app" data-raffle-notice data-raffle-popup aria-live="polite">Cargando aviso del sorteo…</main>
+  <script src="/config.js"></script>
+  <script src="/sorteo/aviso.js?v=1"></script>
 </body>
 </html>

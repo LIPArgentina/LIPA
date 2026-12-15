@@ -830,19 +830,23 @@ function setupBannerPopupLinks() {
   });
 }
 
-function setupSorteoVideo() {
+function setupSorteoNotice() {
   const modal = document.getElementById('promoSorteoModal');
   const closeButton = document.getElementById('closePromoSorteo');
-  const video = document.getElementById('promoSorteoPlayer');
-  if (!modal || !closeButton || !video) return;
+  const mount = document.getElementById('promoSorteoAviso');
+  if (!modal || !closeButton || !mount || !window.LipaSorteoAviso) return;
 
   closeButton.addEventListener('click', () => modal.close());
   modal.addEventListener('click', (event) => {
     if (event.target === modal) modal.close();
   });
-  modal.addEventListener('close', () => video.pause());
-  modal.showModal();
-  video.play().catch(() => {});
+  const disconnect = window.LipaSorteoAviso.connect(mount, {
+    onReady: ({ mode }) => {
+      if (mode !== 'finished') modal.showModal();
+      else disconnect();
+    }
+  });
+  modal.addEventListener('close', disconnect, { once: true });
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -860,5 +864,5 @@ document.addEventListener("DOMContentLoaded", () => {
   setupAscensosLipaModal();
   setupFlyerImageZoom();
   setupBannerPopupLinks();
-  setupSorteoVideo();
+  setupSorteoNotice();
 });
