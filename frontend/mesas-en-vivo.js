@@ -40,7 +40,7 @@ function renderTables(tables) {
     const caption = cameraLabel(table, label);
     const captionNode = button.querySelector('[data-live-caption]');
     if (captionNode.textContent !== caption) captionNode.textContent = caption;
-    button.hidden = visible === false;
+    button.hidden = !tables[table] || visible === false;
     let url;
     try {
       if (!button.hidden && href) {
@@ -85,6 +85,9 @@ for (const button of tableButtons) {
 }
 
 function populate(tables) {
+  if (rows.some(row => !tables[row.table])) {
+    throw new Error('La configuración todavía no incluye todas las cámaras. Volvé a abrir el panel en unos segundos.');
+  }
   for (const row of rows) {
     const item = tables[row.table];
     row.label.value = cameraLabel(row.table, item.label);
