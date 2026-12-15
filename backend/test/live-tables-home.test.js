@@ -21,13 +21,20 @@ function node(props = {}) {
 
 function openHome(apiFetch, admin = false) {
   let tick;
-  const buttons = numbers.map(table => node({ dataset: { liveTable: table } }));
+  let now = 0;
+  let timerId = 0;
+  const timers = new Map();
+  const buttons = numbers.map(table => {
+    const caption = node();
+    return node({ dataset: { liveTable: table }, caption, querySelector: () => caption });
+  });
   const rows = numbers.map(table => {
     const fields = { '[data-live-label]': {}, '[data-live-href]': {}, '[data-live-visible]': {} };
     return { dataset: { liveTableFields: table }, querySelector: selector => fields[selector] };
   });
   const ids = {
     liveTables: node(),
+    liveTablesNotice: node({ textContent: '' }),
     btnLiveTablesAdmin: node(),
     liveTablesModal: node({ showModal() { this.open = true; }, close() { this.open = false; } }),
     liveTablesForm: node(),
@@ -40,11 +47,22 @@ function openHome(apiFetch, admin = false) {
   const window = node({
     LPI_AUTH: { readSession: () => admin ? { role: 'admin', token: 'fixture' } : null },
     setInterval(fn, ms) { assert.equal(ms, 10_000); tick = fn; },
-    setTimeout() {},
-    clearTimeout() {}
+    setTimeout(callback, delay) {
+      timers.set(++timerId, { callback, deadline: now + delay });
+      return timerId;
+    },
+    clearTimeout(id) { timers.delete(id); }
   });
   vm.runInNewContext(script, { window, document, URL, AbortController, apiFetch });
-  return { ids, rows, buttons, document, tick };
+  const advance = elapsed => {
+    now += elapsed;
+    for (const [id, timer] of timers) {
+      if (timer.deadline > now) continue;
+      timers.delete(id);
+      timer.callback();
+    }
+  };
+  return { ids, rows, buttons, document, tick, advance };
 }
 
 test('a los visitantes se les actualizan los botones sin recargar ni alterar el editor del admin', async () => {
@@ -73,7 +91,7 @@ test('a los visitantes se les actualizan los botones sin recargar ni alterar el 
   assert.equal(visitor.ids.liveTables.hidden, true);
   await visitor.tick();
   assert.equal(visitor.ids.liveTables.hidden, false);
-  assert.equal(visitor.buttons[0].textContent, 'Final en vivo');
+  assert.equal(visitor.buttons[0].caption.textContent, 'Final en vivo');
   assert.equal(visitor.buttons[0].href, 'https://example.com/primera');
 
   row.querySelector('[data-live-label]').value = 'Borrador sin guardar';
@@ -83,7 +101,9 @@ test('a los visitantes se les actualizan los botones sin recargar ni alterar el 
   assert.equal(row.querySelector('[data-live-label]').value, 'Borrador sin guardar');
   offline = true;
   await visitor.tick();
+  assert.equal(visitor.buttons[0].caption.textContent, 'Final en vivo');
   assert.equal(visitor.buttons[0].href, 'https://example.com/primera');
+  assert.equal(visitor.buttons[0].dataset.liveState, 'live');
   offline = false;
   await visitor.tick();
   assert.equal(visitor.buttons[0].href, 'https://example.com/segunda');
@@ -97,4 +117,50 @@ test('a los visitantes se les actualizan los botones sin recargar ni alterar el 
   assert.equal(visitor.buttons[0].hidden, true);
   assert.equal(visitor.ids.liveTables.hidden, true);
   assert.equal(visitor.buttons[0].href, undefined);
+});
+
+test('el enlace activa la cámara sin consultar a YouTube; sin enlace avisa durante dos segundos', async () => {
+  const stream = 'https://example.com/en-vivo';
+  let href = '';
+  const { ids, buttons, tick, advance } = openHome(async () => ({
+    ok: true,
+    json: async () => ({ ok: true, tables: { 5: { href, visible: true } } })
+  }));
+  await new Promise(setImmediate);
+  const button = buttons[0];
+  const toast = ids.liveTablesNotice;
+  let prevented = 0;
+  const click = () => button.listeners.click({ preventDefault() { prevented++; } });
+  assert.equal(button.href, undefined);
+  assert.equal(button.attrs.role, 'button');
+  click();
+  assert.equal(prevented, 1);
+  assert.equal(toast.textContent, 'este canal no está transmitiendo ahora, intentá en un rato!');
+  advance(1999);
+  assert.notEqual(toast.textContent, '');
+  button.listeners.keydown({ key: ' ', preventDefault() { prevented++; } });
+  assert.equal(prevented, 2);
+  advance(1999);
+  assert.notEqual(toast.textContent, '');
+  advance(1);
+  assert.equal(toast.textContent, '');
+
+  href = stream;
+  await tick();
+  assert.equal(button.dataset.liveState, 'live');
+  assert.equal(button.href, stream);
+  assert.equal(button.attrs.role, undefined);
+  click();
+  assert.equal(prevented, 2);
+  assert.equal(toast.textContent, '');
+
+  href = '';
+  await tick();
+  assert.equal(button.dataset.liveState, 'offline');
+  assert.equal(button.href, undefined);
+
+  href = 'javascript:alert(1)';
+  await tick();
+  assert.equal(button.dataset.liveState, 'offline');
+  assert.equal(button.href, undefined);
 });

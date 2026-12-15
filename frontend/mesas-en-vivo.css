@@ -8,28 +8,73 @@
 
 .live-tables__link {
   display: grid;
-  place-items: center;
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 5px;
   min-height: 44px;
-  padding: 8px 6px;
+  padding: 8px 9px;
   border-radius: 8px;
-  border: 1px solid #c7952c;
-  background: linear-gradient(180deg, #ffdb70, #e4a728);
-  color: #181208;
+  border: 1px solid #6b552c;
+  background: #16171c;
+  color: #d2b985;
   font-size: clamp(.76rem, 2vw, .95rem);
   font-weight: 900;
   text-align: center;
   text-decoration: none;
   overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
 .live-tables[hidden], .live-tables__link[hidden] { display: none; }
-.live-tables__link:hover:not([aria-disabled="true"]) { filter: brightness(1.13); }
+.live-tables__link:hover { filter: brightness(1.13); }
 .live-tables__link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.live-tables__link[aria-disabled="true"] {
+.live-tables__tv { width: 20px; height: 20px; }
+.live-tables__light {
+  justify-self: end;
+  width: 15px;
+  height: 15px;
+  border: 1px solid #50525a;
+  border-radius: 50%;
+  background: #313239;
+}
+.live-tables__link[data-live-state="live"] {
+  border-color: #c7952c;
+  background: linear-gradient(180deg, #f8d47c, #eab547);
+  color: #181208;
+}
+.live-tables__link[data-live-state="live"] .live-tables__light {
+  border-color: #a73524;
+  background: radial-gradient(circle at 38% 36%, #ff715b, #f82520 55%, #c21615);
+  box-shadow: 0 0 0 2px #b8241c33, 0 0 8px #ff231b;
+  animation: lipa-live-pulse 1.65s ease-in-out infinite;
+}
+@keyframes lipa-live-pulse {
+  0%, 100% { opacity: .62; transform: scale(.9); box-shadow: 0 0 3px #e92e1b66; }
+  42%, 66% { opacity: 1; transform: scale(1.06); box-shadow: 0 0 0 3px #b8241c39, 0 0 10px #ff251cdb; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-tables__link[data-live-state="live"] .live-tables__light { animation: none; }
+}
+.live-tables__notice {
+  position: fixed;
+  z-index: 1000;
+  right: 12px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  left: 12px;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  margin-inline: auto;
+  pointer-events: none;
+}
+.live-tables__notice:not(:empty) {
+  padding: 12px 16px;
+  border: 1px solid #c7952c;
+  border-radius: 10px;
   background: #16171c;
-  border-color: #6b552c;
-  color: #d2b985;
-  cursor: default;
+  color: #ffdb70;
+  box-shadow: 0 4px 16px #0009;
+  font-weight: 700;
+  text-align: center;
 }
 
 @media (max-width: 560px) {

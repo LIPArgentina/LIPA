@@ -2,8 +2,10 @@ import { apiFetch } from './api.js';
 
 const PUBLIC_REFRESH_MS = 10_000;
 const PUBLIC_TIMEOUT_MS = 8_000;
+const NOTICE_MS = 2_000;
 const tableButtons = [...document.querySelectorAll('[data-live-table]')];
 const liveTables = document.getElementById('liveTables');
+const notice = document.getElementById('liveTablesNotice');
 const editButton = document.getElementById('btnLiveTablesAdmin');
 const dialog = document.getElementById('liveTablesModal');
 const form = document.getElementById('liveTablesForm');
@@ -20,6 +22,7 @@ const rows = [...fields.querySelectorAll('[data-live-table-fields]')].map(row =>
 let savedRevision = 0;
 let refreshing = false;
 let saving = false;
+let noticeTimeout;
 
 function isAdmin() {
   const session = window.LPI_AUTH?.readSession?.();
@@ -35,7 +38,8 @@ function renderTables(tables) {
     const table = button.dataset.liveTable;
     const { label, href, visible } = tables[table] || {};
     const caption = cameraLabel(table, label);
-    if (button.textContent !== caption) button.textContent = caption;
+    const captionNode = button.querySelector('[data-live-caption]');
+    if (captionNode.textContent !== caption) captionNode.textContent = caption;
     button.hidden = visible === false;
     let url;
     try {
@@ -45,17 +49,39 @@ function renderTables(tables) {
       }
     } catch (_) {}
 
+    button.dataset.liveState = url ? 'live' : 'offline';
+    button.setAttribute('aria-label', `${caption}, ${url ? 'en vivo' : 'sin transmisión'}`);
+
     if (url) {
       button.href = url.href;
-      button.removeAttribute('aria-disabled');
-      button.removeAttribute('title');
+      button.removeAttribute('role');
+      button.removeAttribute('tabindex');
     } else {
       button.removeAttribute('href');
-      button.setAttribute('aria-disabled', 'true');
-      button.title = 'Sin transmisión disponible';
+      button.setAttribute('role', 'button');
+      button.setAttribute('tabindex', '0');
     }
   }
   liveTables.hidden = tableButtons.every(button => button.hidden);
+}
+
+function showNotice() {
+  window.clearTimeout(noticeTimeout);
+  notice.textContent = 'este canal no está transmitiendo ahora, intentá en un rato!';
+  noticeTimeout = window.setTimeout(() => { notice.textContent = ''; }, NOTICE_MS);
+}
+
+for (const button of tableButtons) {
+  button.addEventListener('click', event => {
+    if (button.dataset.liveState === 'live') return;
+    event.preventDefault();
+    showNotice();
+  });
+  button.addEventListener('keydown', event => {
+    if (button.dataset.liveState === 'live' || !['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    if (!event.repeat) showNotice();
+  });
 }
 
 function populate(tables) {
@@ -91,7 +117,7 @@ async function refreshPublicTables() {
     });
     if (!saving && savedRevision === revision) renderTables(tables);
   } catch (_) {
-    // Keep the last known buttons until the next successful read.
+    // Keep the last saved links until the next successful read.
   } finally {
     window.clearTimeout(timeout);
     refreshing = false;
