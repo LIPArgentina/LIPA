@@ -1,0 +1,30 @@
+.raffle-promo{
+  box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.04fr);align-items:stretch;
+  overflow:hidden;color:#fff6e0;border:1px solid #b68b38;border-radius:16px;
+  background:radial-gradient(ellipse at 100% 10%,#1b2d48,#101622 55%,#0b0e15);text-align:center;
+  font-family:Montserrat,system-ui,sans-serif;
+}
+.raffle-promo__visual{display:grid;place-items:center;background:#080c16;border-right:1px solid #735f39;min-width:0}
+.raffle-promo__prize{display:block;width:100%;height:auto;max-height:440px;object-fit:contain}
+.raffle-promo__copy{display:grid;align-content:center;justify-items:center;gap:10px;min-width:0;padding:clamp(14px,4vw,24px)}
+.raffle-promo__logo{display:block;width:65px;height:65px;object-fit:contain}
+.raffle-promo .raffle-promo__kicker{margin:0;color:#ffd66d;font-size:.75rem;letter-spacing:.11em;font-weight:900;text-transform:uppercase}
+.raffle-promo .raffle-promo__title{margin:0;color:#fff6e0;font-size:clamp(1.16rem,4.8vw,1.65rem);line-height:1.23;font-weight:900;overflow-wrap:anywhere}
+.raffle-promo .raffle-promo__contact{margin:0;color:#e1d7b8;font-size:.89rem;line-height:1.4}
+.raffle-promo__action{
+  box-sizing:border-box;display:grid;place-items:center;min-height:44px;width:100%;margin-top:3px;padding:8px 12px;border-radius:10px;
+  background:linear-gradient(#ffdb79,#f3b629);color:#201409;font-weight:900;font-size:.9rem;text-decoration:none;line-height:1.25;
+}
+.raffle-promo__action:hover{background:#ffe18b;color:#201409}
+.raffle-promo__action:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.raffle-promo--winner{background:radial-gradient(ellipse at 90% 50%,#2f2414,#11131a 68%,#0b0e15)}
+[data-raffle-popup] .raffle-promo{grid-template-columns:1fr}
+[data-raffle-popup] .raffle-promo__visual{border-right:0;border-bottom:1px solid #735f39}
+[data-raffle-popup] .raffle-promo__prize{max-height:min(34vh,285px)}
+[data-raffle-popup] .raffle-promo__logo{width:48px;height:48px}
+[data-raffle-popup] .raffle-promo__copy{padding:12px;gap:7px}
+@media(max-width:540px){
+  .raffle-promo{grid-template-columns:1fr}
+  .raffle-promo__visual{border-right:0;border-bottom:1px solid #735f39}
+  .raffle-promo__prize{max-height:min(41vh,360px)}
+}

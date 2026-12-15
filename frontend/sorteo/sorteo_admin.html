@@ -8,7 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="sorteo_admin.css?v=1">
+  <link rel="stylesheet" href="sorteo_admin.css?v=aviso-1">
+  <link rel="stylesheet" href="aviso.css?v=1">
 </head>
 <body>
   <header class="admin-header">
@@ -23,6 +24,23 @@
       <button id="reloadButton" type="button">ACTUALIZAR</button>
     </section>
 
+    <section class="list-card winner-card" aria-labelledby="winnerTitle">
+      <h2 id="winnerTitle">Publicar ganador</h2>
+      <p id="winnerState" role="status">Elegí un inscripto de la lista de abajo. La vista previa no publica nada.</p>
+      <form id="winnerForm">
+        <p><strong>Inscripto seleccionado:</strong> <span id="selectedWinner">Ninguno</span></p>
+        <label for="winnerVideo">Enlace a la grabación de YouTube</label>
+        <input type="url" id="winnerVideo" required maxlength="512" placeholder="https://www.youtube.com/watch?v=…">
+        <button id="previewWinner" type="submit" disabled>Previsualizar flyer</button>
+      </form>
+      <div id="winnerPreview" hidden>
+        <p>Vista previa pública · se muestran solo los últimos tres dígitos del DNI</p>
+        <div id="winnerFlyer"></div>
+        <button id="publishWinner" type="button">Publicar ganador</button>
+      </div>
+      <p class="admin-message" id="winnerMessage" role="status"></p>
+    </section>
+
     <section class="list-card">
       <div class="list-heading">
         <div><span>Participantes registrados</span><h2>Nombre y DNI</h2></div>
@@ -31,7 +49,7 @@
       <p id="adminMessage" class="admin-message" role="status"></p>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>#</th><th>Nombre y apellido</th><th>DNI</th><th>Fecha</th></tr></thead>
+          <thead><tr><th>#</th><th>Nombre y apellido</th><th>DNI</th><th>Fecha</th><th>Ganador</th></tr></thead>
           <tbody id="participantsBody"></tbody>
         </table>
       </div>
@@ -40,6 +58,7 @@
   </main>
 
   <script src="../config.js"></script>
-  <script src="sorteo_admin.js?v=1"></script>
+  <script src="aviso.js?v=1"></script>
+  <script src="sorteo_admin.js?v=aviso-1"></script>
 </body>
 </html>

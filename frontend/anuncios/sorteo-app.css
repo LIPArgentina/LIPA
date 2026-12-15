@@ -5,6 +5,8 @@ html {
 
 body {
   margin: 0;
+  color: #fff6e0;
+  font-family: system-ui, sans-serif;
 }
 
 .sorteo-app {
@@ -12,14 +14,4 @@ body {
   max-width: 430px;
   margin: 0 auto;
   padding: 12px;
-}
-
-.sorteo-app video {
-  display: block;
-  width: 100%;
-  max-height: calc(100vh - 24px);
-  max-height: calc(100dvh - 24px);
-  border-radius: 10px;
-  background: #000;
-  object-fit: contain;
 }
