@@ -61,10 +61,17 @@
     } else {
       copy.append(el('p', 'raffle-promo__contact', 'Inscripciones cerradas · Little Monster BEAST'));
     }
-    if (!finished) {
+    if (!finished && mount.dataset.raffleAppNotice !== undefined) {
+      const hint = el('p', 'raffle-promo__contact', winner
+        ? 'Cerrá este aviso y entrá a SORTEO LIPA para ver la grabación en YouTube.'
+        : 'Cerrá este aviso y entrá a SORTEO LIPA para abrir el canal en YouTube.');
+      copy.append(hint);
+    } else if (!finished) {
       const action = el('a', 'raffle-promo__action', winner ? 'Ver la grabación en YouTube' : 'Ir al canal de LIPA en YouTube');
       action.href = winner ? video : CHANNEL;
-      action.rel = 'noreferrer';
+      // En la pantalla normal de la app, el WebView delega el enlace HTTPS a Android.
+      action.target = window.AndroidBridge ? '_self' : '_blank';
+      action.rel = 'noopener noreferrer';
       copy.append(action);
     }
     card.append(visual, copy);

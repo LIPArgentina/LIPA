@@ -91,10 +91,12 @@ test('la página pública no tiene formulario y los tres avisos reutilizan el mi
   assert.match(page, /15 de diciembre de 2026/);
   assert.match(page, /Bases y condiciones/);
   assert.equal([...page.matchAll(/src="assets\/beast-\d{2}\.webp"/g)].length, 8);
-  for (const file of ['sorteo/sorteo.html', 'index.html', 'anuncios/sorteo-app.html']) assert.match(read(file), /aviso\.js\?v=2/);
+  for (const file of ['sorteo/sorteo.html', 'sorteo/sorteo_admin.html', 'index.html', 'anuncios/sorteo-app.html']) assert.match(read(file), /aviso\.js\?v=3/);
   assert.match(read('sorteo/aviso.js'), /youtube\.com\/@lipa-arg/);
   assert.match(read('sorteo/aviso.js'), /Javier al 11 5161-0569/);
   assert.doesNotMatch(read('anuncios/sorteo-app.html'), /Copiar enlace|<video/);
+  assert.match(read('anuncios/sorteo-app.html'), /data-raffle-app-notice/);
+  assert.doesNotMatch(page, /data-raffle-app-notice/);
 });
 
 test('el flyer se actualiza con la foto correcta y solo muestra el sufijo del DNI', () => {
@@ -114,4 +116,32 @@ test('el flyer se actualiza con la foto correcta y solo muestra el sufijo del DN
   assert.match(JSON.stringify(mount.children), /beast-02\.webp/);
   assert.match(JSON.stringify(mount.children), /DNI terminado en 007/);
   assert.doesNotMatch(JSON.stringify(mount.children), /00000007|Hoy, alrededor/);
+});
+
+test('la grabación es un enlace externo en web y en Sorteo LIPA, no en el popup nativo', () => {
+  const makeNode = tag => ({ tag, dataset: {}, children: [], append(...parts) { this.children.push(...parts); }, replaceChildren(...parts) { this.children = parts; } });
+  const window = {};
+  vm.runInNewContext(readFileSync(path.join(frontend, 'sorteo/aviso.js'), 'utf8'), {
+    window, URL, document: { createElement: makeNode, querySelectorAll: () => [] }
+  });
+  const state = { mode: 'winner', nombre: 'Nombre de prueba', dniFinal: '007', videoUrl: 'https://youtube.com/live/cYREs3CuEGs' };
+  const web = makeNode('div');
+  window.LipaSorteoAviso.render(web, state);
+  const link = mount => mount.children[0].children[1].children.find(node => node.tag === 'a');
+  assert.equal(link(web).href, 'https://www.youtube.com/watch?v=cYREs3CuEGs');
+  assert.equal(link(web).target, '_blank');
+  assert.equal(link(web).rel, 'noopener noreferrer');
+
+  window.AndroidBridge = {};
+  const app = makeNode('div');
+  window.LipaSorteoAviso.render(app, state);
+  assert.equal(link(app).href, link(web).href);
+  assert.equal(link(app).target, '_self');
+
+  delete window.AndroidBridge;
+  const popup = makeNode('main');
+  popup.dataset.raffleAppNotice = '';
+  window.LipaSorteoAviso.render(popup, state);
+  assert.equal(link(popup), undefined);
+  assert.match(JSON.stringify(popup.children), /Cerrá este aviso y entrá a SORTEO LIPA para ver la grabación en YouTube/);
 });
