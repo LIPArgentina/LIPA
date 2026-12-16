@@ -91,7 +91,11 @@ test('la página pública no tiene formulario y los tres avisos reutilizan el mi
   assert.match(page, /15 de diciembre de 2026/);
   assert.match(page, /Bases y condiciones/);
   assert.equal([...page.matchAll(/src="assets\/beast-\d{2}\.webp"/g)].length, 8);
-  for (const file of ['sorteo/sorteo.html', 'index.html', 'anuncios/sorteo-app.html']) assert.match(read(file), /aviso\.js\?v=2/);
+  for (const file of ['sorteo/sorteo.html', 'index.html']) assert.match(read(file), /aviso\.js\?v=2/);
+  const appPopup = read('anuncios/sorteo-app.html');
+  assert.match(appPopup, /aviso\.js\?v=app-notice-1/);
+  assert.match(appPopup, /data-raffle-app-notice/);
+  assert.doesNotMatch(page + read('index.html'), /data-raffle-app-notice/);
   assert.match(read('sorteo/aviso.js'), /youtube\.com\/@lipa-arg/);
   assert.match(read('sorteo/aviso.js'), /Javier al 11 5161-0569/);
   assert.doesNotMatch(read('anuncios/sorteo-app.html'), /Copiar enlace|<video/);
@@ -114,4 +118,25 @@ test('el flyer se actualiza con la foto correcta y solo muestra el sufijo del DN
   assert.match(JSON.stringify(mount.children), /beast-02\.webp/);
   assert.match(JSON.stringify(mount.children), /DNI terminado en 007/);
   assert.doesNotMatch(JSON.stringify(mount.children), /00000007|Hoy, alrededor/);
+});
+
+test('solo el popup de la app indica entrar a Sorteo LIPA en vez de enlazar a YouTube', () => {
+  const makeNode = tag => ({ tag, dataset: {}, children: [], append(...parts) { this.children.push(...parts); }, replaceChildren(...parts) { this.children = parts; } });
+  const window = {};
+  vm.runInNewContext(readFileSync(path.join(frontend, 'sorteo/aviso.js'), 'utf8'), {
+    window, URL, document: { createElement: makeNode, querySelectorAll: () => [] }
+  });
+  const state = { mode: 'winner', nombre: 'Nombre de prueba', dniFinal: '007', videoUrl: winner.video_url };
+  const popup = makeNode('main');
+  popup.dataset.raffleAppNotice = '';
+  assert.equal(window.LipaSorteoAviso.render(popup, state), true);
+  const popupCopy = popup.children[0].children[1].children;
+  assert(popupCopy.some(node => node.textContent === 'Cerrá este aviso y entrá a SORTEO LIPA para ver la grabación'));
+  assert(!popupCopy.some(node => node.tag === 'a'));
+
+  const page = makeNode('div');
+  assert.equal(window.LipaSorteoAviso.render(page, state), true);
+  const link = page.children[0].children[1].children.find(node => node.tag === 'a');
+  assert.equal(link.textContent, 'Ver la grabación en YouTube');
+  assert.equal(link.href, winner.video_url);
 });

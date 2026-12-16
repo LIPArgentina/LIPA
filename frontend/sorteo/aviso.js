@@ -61,7 +61,9 @@
     } else {
       copy.append(el('p', 'raffle-promo__contact', 'Inscripciones cerradas · Little Monster BEAST'));
     }
-    if (!finished) {
+    if (!finished && mount.dataset.raffleAppNotice !== undefined) {
+      copy.append(el('p', 'raffle-promo__contact', 'Cerrá este aviso y entrá a SORTEO LIPA para ver la grabación'));
+    } else if (!finished) {
       const action = el('a', 'raffle-promo__action', winner ? 'Ver la grabación en YouTube' : 'Ir al canal de LIPA en YouTube');
       action.href = winner ? video : CHANNEL;
       action.rel = 'noreferrer';
