@@ -34,8 +34,8 @@ const TEAM_ALIASES = {
 const state = {
   category: 'tercera',
   adminPreview: false,
-  allPlanillas: [],
-  completeSheets: []
+  completeSheets: [],
+  reloadId: 0
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -102,10 +102,6 @@ function teamKeyVariants(value){
   return [...variants].filter(Boolean);
 }
 
-function resolvePlanillaCategory(item){
-  return 'todas';
-}
-
 async function fetchJson(url, options){
   const response = await fetch(url, options);
   let data = null;
@@ -137,326 +133,33 @@ async function authorizeAdminPreview(category){
 }
 
 
-async function loadCruces(category){
-  const team = CATEGORY_KEYS[category];
+async function loadActiveCruces(category){
+  const params = new URLSearchParams({ team: CATEGORY_KEYS[category] });
+  const data = await fetchJson(`${API_BASE}/api/cruces/cruces?` + params.toString(), { cache: 'no-store' });
+  const date = String(data?.fechaFixture || '').slice(0, 10);
+  const cruces = new Map();
 
-  return await fetchJson(`${API_BASE}/api/cruces`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ team })
-  });
-}
-
-
-async function loadFixture(kind, category){
-  return await fetchJson(`${API_BASE}/api/fixture?kind=${encodeURIComponent(kind)}&category=${encodeURIComponent(category)}`, {
-    cache: 'no-store'
-  });
-}
-
-
-async function loadLlaves(category){
-  const qs = new URLSearchParams({ category });
-  return await fetchJson(`${API_BASE}/api/llaves?` + qs.toString(), { cache: 'no-store' });
-}
-
-function teamNameFromLlavesRef(ref){
-  if (typeof ref === 'string') return ref.trim();
-  if (!ref || typeof ref !== 'object') return '';
-  return String(ref.team || ref.equipo || ref.nombre || ref.displayName || ref.slug || '').trim();
-}
-
-function normalizeLlavesTeam(value){
-  return String(value || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/&/g, ' Y ')
-    .replace(/[._-]+/g, ' ')
-    .replace(/\b(TERCERA|SEGUNDA|PRIMERA|3RA|3ERA|2DA|2NDA|1RA)\b/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[^A-Z0-9]/gi, '')
-    .replace(/(TERCERA|SEGUNDA|PRIMERA|3RA|3ERA|2DA|2NDA|1RA)$/i, '')
-    .toUpperCase();
-}
-
-function isWoTeam(value){
-  return normalizeLlavesTeam(value) === 'WO';
-}
-
-function llavesLegHasScores(leg){
-  return [
-    leg?.home?.puntos,
-    leg?.away?.puntos,
-    leg?.home?.puntosExtra,
-    leg?.away?.puntosExtra
-  ].some((value) => Number(value || 0) > 0);
-}
-
-function buildCruceFromLlavesLeg(leg, round, roundIndex, legIndex){
-  const local = teamNameFromLlavesRef(leg?.home);
-  const visitante = teamNameFromLlavesRef(leg?.away);
-  if (!local || !visitante) return null;
-  if (isWoTeam(local) || isWoTeam(visitante)) return null;
-
-  return {
-    local,
-    visitante,
-    date: String(leg?.date || '').trim() || null,
-    roundId: round?.id || '',
-    roundIndex,
-    legIndex,
-    played: llavesLegHasScores(leg),
-    source: 'llaves'
-  };
-}
-
-function extractLlavesCruces(raw){
-  const llavesData = raw?.data || raw?.llaves || raw;
-  const rounds = Array.isArray(llavesData?.rounds) ? llavesData.rounds : [];
-  const cruces = [];
-
-  rounds.forEach((round, roundIndex) => {
-    const legs = Array.isArray(round?.legs) ? round.legs : [];
-    legs.forEach((leg, legIndex) => {
-
-      if (legIndex >= 2) return;
-      const cruce = buildCruceFromLlavesLeg(leg, round, roundIndex, legIndex);
-      if (cruce) cruces.push(cruce);
-    });
-  });
-
-  const dedup = new Map();
-  cruces.forEach((item) => {
-    const key = [item.date || '', item.roundId || '', item.legIndex, compactKey(item.local), compactKey(item.visitante)].join('::');
-    if (!dedup.has(key)) dedup.set(key, item);
-  });
-  return [...dedup.values()];
-}
-
-function selectBestLlavesCruces(cruces){
-  if (!Array.isArray(cruces) || !cruces.length) return null;
-
-  const pending = cruces.filter((item) => !item.played);
-  const pool = pending.length ? pending : cruces;
-
-  const withDate = pool.filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(String(item.date || '').slice(0, 10)));
-  let selectedDate = '';
-
-  if (withDate.length) {
-    const todayKey = dateKeyFromRaw(new Date());
-    const sortedDates = [...new Set(withDate.map((item) => String(item.date).slice(0, 10)))]
-      .sort((a, b) => a.localeCompare(b));
-
-    selectedDate = sortedDates.find((date) => date >= todayKey) || sortedDates[sortedDates.length - 1] || '';
-  }
-
-  const selectedCruces = selectedDate
-    ? pool.filter((item) => String(item.date || '').slice(0, 10) === selectedDate)
-    : pool;
-
-  return {
-    selected: {
-      kind: 'llaves',
-      dateKey: selectedDate || 'sin fecha',
-      rawDate: selectedDate || ''
-    },
-    cruces: selectedCruces.sort((a, b) => (a.roundIndex - b.roundIndex) || (a.legIndex - b.legIndex) || compactKey(a.local).localeCompare(compactKey(b.local)))
-  };
-}
-
-async function loadBestLlavesCruces(category){
-  try {
-    const raw = await loadLlaves(category);
-    const cruces = extractLlavesCruces(raw);
-    const selected = selectBestLlavesCruces(cruces);
-    if (selected && selected.cruces.length) return selected;
-  } catch (err) {
-    console.warn('No se pudieron cargar cruces desde llaves, uso fixture como fallback', err);
-  }
-  return null;
-}
-
-function parseISOAsLocal(iso){
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').trim());
-  if (m) return new Date(+m[1], +m[2] - 1, +m[3], 0, 0, 0, 0);
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
-
-function dateKeyFromRaw(raw){
-  const d = parseISOAsLocal(raw);
-  if (!d) return '';
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-}
-
-function collectFixtureCandidates(raw, kind){
-  const fechas = Array.isArray(raw?.data?.fechas) ? raw.data.fechas : [];
-  return fechas
-    .map((fechaNode) => ({
-      kind,
-      rawDate: fechaNode?.date || fechaNode?.fecha || fechaNode?.fechaISO || fechaNode?.fechaKey || '',
-      dateKey: dateKeyFromRaw(fechaNode?.date || fechaNode?.fecha || fechaNode?.fechaISO || fechaNode?.fechaKey || ''),
-      fechaNode
-    }))
-    .filter((item) => /^\d{4}-\d{2}-\d{2}$/.test(item.dateKey));
-}
-
-function selectBestFixtureCandidate(candidates){
-  if (!Array.isArray(candidates) || !candidates.length) return null;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const makeKey = (date) => {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
-  };
-
-  const todayKey = makeKey(today);
-  const yesterday = new Date(today);
-  yesterday.setDate(yesterday.getDate() - 1);
-  const yesterdayKey = makeKey(yesterday);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowKey = makeKey(tomorrow);
-
-  const sorted = candidates.slice().sort((a, b) => a.dateKey.localeCompare(b.dateKey));
-
-  return (
-    sorted.find((item) => item.dateKey === todayKey) ||
-    sorted.find((item) => item.dateKey === yesterdayKey) ||
-    sorted.find((item) => item.dateKey === tomorrowKey) ||
-    sorted.find((item) => item.dateKey > tomorrowKey) ||
-    sorted[sorted.length - 1] ||
-    null
-  );
-}
-
-function extractCrucesFromFechaNode(fechaNode){
-  const result = [];
-  const tablas = Array.isArray(fechaNode?.tablas) ? fechaNode.tablas : [];
-
-  tablas.forEach((tabla) => {
-    const equipos = Array.isArray(tabla?.equipos) ? tabla.equipos.filter(Boolean) : [];
-    if (!equipos.length) return;
-
-
-
-
-    for (let i = 0; i < equipos.length; i += 2) {
-      const a = equipos[i];
-      const b = equipos[i + 1];
-      const local = String(a?.equipo || a?.team || '').trim();
-      const visitante = String(b?.equipo || b?.team || '').trim();
-      if (local && visitante) {
-        pushCruce(result, local, visitante);
-      }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date) && Array.isArray(data?.cruces)) {
+    for (const match of data.cruces) {
+      const local = String(match?.local || '').trim();
+      const visitante = String(match?.visitante || '').trim();
+      const matchDate = String(match?.date || date).slice(0, 10);
+      if (!local || !visitante || matchDate !== date) continue;
+      if (compactKey(local) === 'WO' || compactKey(visitante) === 'WO') continue;
+      const key = compactKey(local) + '::' + compactKey(visitante);
+      if (!cruces.has(key)) cruces.set(key, { local, visitante });
     }
-  });
+  }
 
-  return result;
-}
-
-async function loadBestFixtureCruces(category){
-  const llavesInfo = await loadBestLlavesCruces(category);
-  if (llavesInfo) return llavesInfo;
-
-  const [idaRaw, vueltaRaw] = await Promise.all([
-    loadFixture('ida', category),
-    loadFixture('vuelta', category).catch(() => null)
-  ]);
-
-  const candidates = [
-    ...collectFixtureCandidates(idaRaw, 'ida'),
-    ...collectFixtureCandidates(vueltaRaw, 'vuelta')
-  ];
-
-  const selected = selectBestFixtureCandidate(candidates);
-  return {
-    selected,
-    cruces: selected ? extractCrucesFromFechaNode(selected.fechaNode) : []
-  };
+  return { date, source: data?.source, cruces: [...cruces.values()] };
 }
 
 
 async function loadPlanillas(){
   const data = await fetchJson(`${API_BASE}/api/admin/planillas`, { cache: 'no-store' });
-  if (!Array.isArray(data)) return [];
-  return data.map((item) => ({
-    ...item,
-    __category: resolvePlanillaCategory(item)
-  }));
+  return Array.isArray(data) ? data : [];
 }
 
-function pushCruce(list, left, right){
-  const local = String(left || '').trim();
-  const visitante = String(right || '').trim();
-  if (!local || !visitante) return;
-  list.push({ local, visitante });
-}
-
-function extractCruces(input){
-  const result = [];
-  const visited = new WeakSet();
-
-  function walk(node){
-    if (!node) return;
-    if (typeof node !== 'object') return;
-    if (visited.has(node)) return;
-    visited.add(node);
-
-    if (Array.isArray(node)) {
-      node.forEach(walk);
-      return;
-    }
-
-    if (typeof node.local === 'string' && typeof node.visitante === 'string') {
-      pushCruce(result, node.local, node.visitante);
-    }
-    if (typeof node.equipoLocal === 'string' && typeof node.equipoVisitante === 'string') {
-      pushCruce(result, node.equipoLocal, node.equipoVisitante);
-    }
-    if (typeof node.home === 'string' && typeof node.away === 'string') {
-      pushCruce(result, node.home, node.away);
-    }
-    if (typeof node.left === 'string' && typeof node.right === 'string') {
-      pushCruce(result, node.left, node.right);
-    }
-
-    if (Array.isArray(node.equipos) && node.equipos.length >= 2) {
-      const equipos = node.equipos.filter(Boolean);
-      const byCategory = {
-        local: equipos.find((item) => String(item?.categoria || '').toLowerCase() === 'local'),
-        visitante: equipos.find((item) => String(item?.categoria || '').toLowerCase() === 'visitante')
-      };
-      if (byCategory.local?.equipo && byCategory.visitante?.equipo) {
-        pushCruce(result, byCategory.local.equipo, byCategory.visitante.equipo);
-      } else {
-        for (let i = 0; i < equipos.length; i += 2) {
-          const a = equipos[i];
-          const b = equipos[i + 1];
-          if (a?.equipo && b?.equipo) pushCruce(result, a.equipo, b.equipo);
-        }
-      }
-    }
-
-    Object.values(node).forEach(walk);
-  }
-
-  walk(input);
-
-  const dedup = new Map();
-  result.forEach((item) => {
-    const key = compactKey(item.local) + '::' + compactKey(item.visitante);
-    if (!dedup.has(key)) dedup.set(key, item);
-  });
-  return [...dedup.values()];
-}
 
 function buildPlanillaIndex(planillas, category){
   const index = new Map();
@@ -749,32 +452,34 @@ function renderSheets(sheets){
 
 async function reload(){
   const category = state.category;
+  const reloadId = ++state.reloadId;
+  state.completeSheets = [];
   setStatus('warn', 'Buscando cruces y planillas...', 'Categoría: ' + categoryLabel(category));
   grid.innerHTML = '';
 
   try {
-    await sleep(150);
     const enabled = await checkCrucesEnabled(category);
+    if (reloadId !== state.reloadId) return;
     if (!enabled && state.adminPreview) {
       await authorizeAdminPreview(category);
+      if (reloadId !== state.reloadId) return;
     } else if (!enabled) {
-      state.completeSheets = [];
       renderEmpty('Los cruces de ' + categoryLabel(category) + ' no están habilitados en este momento.');
       setStatus('warn', 'Cruces no habilitados', 'No se encontró habilitación activa.');
       return;
     }
 
-    await sleep(150);
-    const fixtureInfo = await loadBestFixtureCruces(category);
-
-    await sleep(150);
+    const { date, source, cruces } = await loadActiveCruces(category);
+    if (reloadId !== state.reloadId) return;
+    if (!cruces.length) {
+      renderEmpty('No hay cruces registrados para la fecha activa de ' + categoryLabel(category) + '.');
+      setStatus('warn', 'No hay cruces para la fecha activa', 'Fecha: ' + (date || 'sin fecha'));
+      return;
+    }
     const planillas = await loadPlanillas();
-
-    const cruces = fixtureInfo.cruces;
-
+    if (reloadId !== state.reloadId) return;
     const completeSheets = buildCompleteSheets(cruces, planillas, category);
 
-    state.allPlanillas = planillas;
     state.completeSheets = completeSheets;
 
     renderSheets(completeSheets);
@@ -782,20 +487,18 @@ async function reload(){
     const totalCruces = cruces.length;
     const totalCompletos = completeSheets.length;
 
-    const selectedDate = fixtureInfo?.selected?.dateKey || 'sin fecha';
-    const selectedKind = fixtureInfo?.selected?.kind || 'sin tramo';
-
     setStatus(
       totalCompletos ? 'ok' : 'warn',
       totalCompletos
         ? ((state.adminPreview && !enabled ? 'Vista previa administrativa: se encontraron ' : 'Se encontraron ') + totalCompletos + ' planilla' + (totalCompletos === 1 ? '' : 's') + ' completa' + (totalCompletos === 1 ? '' : 's'))
         : 'No hay cruces completos todavía',
-      (selectedKind === 'llaves' ? 'Llaves usadas: ' : 'Fixture usado: ') + selectedKind.toUpperCase() +
-      ' · Fecha: ' + selectedDate +
+      (source === 'llaves' ? 'Llaves de la edición activa' : 'Cruces de la edición activa') +
+      ' · Fecha: ' + date +
       ' · Cruces detectados: ' + totalCruces +
       ' · Completos: ' + totalCompletos
     );
   } catch (error) {
+    if (reloadId !== state.reloadId) return;
     console.error(error);
     renderEmpty(error?.message || 'No se pudieron cargar las planillas automáticas.');
     setStatus('error', 'Error al cargar', error?.message || 'Falló la consulta al backend.');
