@@ -23,14 +23,17 @@ const RAD_RANKING_CACHE_TTL_MS = 15_000;
 const radRankingCache = new Map();
 const VALIDATED_CRUCES_CACHE_TTL_MS = 15_000;
 const validatedCrucesCache = new Map();
+const consultaIdentityCache = new Map();
 
 function invalidateValidatedStatsCache() {
   validatedCrucesCache.clear();
   radRankingCache.clear();
+  consultaIdentityCache.clear();
 }
 
 function invalidateManualCrucesCaches() {
   radRankingCache.clear();
+  consultaIdentityCache.clear();
   if (typeof validatedCrucesCache !== 'undefined' && validatedCrucesCache?.clear) {
     validatedCrucesCache.clear();
   }
@@ -3120,6 +3123,18 @@ function getIndividualPlayers(planilla = {}) {
   return getIndividualPlayerRefs(planilla).map((player) => player.name);
 }
 
+function normalizeConsultaPlanilla(planilla, teamSlug, identities) {
+  if (!planilla) return planilla;
+  let ids = planilla.jugadorIds;
+  for (const section of ['individuales', 'pareja1', 'pareja2']) {
+    const players = getPlanillaPlayerRefs(planilla, section);
+    const resolved = players.map((player) => identities.resolveId(player.id, player.name, teamSlug));
+    if (!resolved.some((id, index) => id !== players[index].id)) continue;
+    ids = { ...ids, [section]: resolved };
+  }
+  return ids === planilla.jugadorIds ? planilla : { ...planilla, jugadorIds: ids };
+}
+
 function uniquePlayerNames(names = []) {
   const seen = new Set();
   const out = [];
@@ -3371,7 +3386,14 @@ async function buildAllValidatedCrucesForPlayerQuery(category = '') {
   const cached = validatedCrucesCache.get(key);
   if (cached && cached.expiresAt > now) return cached.value;
 
-  const value = buildAllValidatedCrucesForPlayerQueryUncached(category);
+  const value = Promise.all([
+    buildAllValidatedCrucesForPlayerQueryUncached(category),
+    getConsultaPlayerIdentities(category)
+  ]).then(([results, identities]) => results.map((item) => ({
+    ...item,
+    localPlanilla: normalizeConsultaPlanilla(item.localPlanilla, item.localSlug, identities),
+    visitantePlanilla: normalizeConsultaPlanilla(item.visitantePlanilla, item.visitanteSlug, identities)
+  })));
   validatedCrucesCache.set(key, {
     expiresAt: now + VALIDATED_CRUCES_CACHE_TTL_MS,
     value
@@ -3773,7 +3795,7 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
       buildRadRankingForCategory(category, edition),
       buildRadRankingForCategory(category, 'total')
     ]);
-    const playerRadRow = categoryRanking.find((item) =>
+    const categoryPlayerRadRow = categoryRanking.find((item) =>
       Number(item.id || 0) && Number(item.id) === Number(exact.id)
     ) || categoryRanking.find((item) =>
       sameNormalizedName(item.name, exact.name) && samePlayerTeamSlug(item.teamSlug, exact.teamSlug)
@@ -3786,7 +3808,7 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
     ) || null;
     const promoted = await getPromotedPlayerKeys(category);
     const eligibleTotalRows = excludePromotedPlayers(totalCategoryRanking, promoted);
-    const { ranking: eligibleTotalRanking } = buildRadRankingFromPlayerRows(eligibleTotalRows);
+    const { ranking: eligibleTotalRanking, radContext: eligibleTotalContext } = buildRadRankingFromPlayerRows(eligibleTotalRows);
     const totalRankingIndex = eligibleTotalRanking.findIndex((item) =>
       Number(item.id || 0) && Number(item.id) === Number(exact.id)
     );
@@ -3804,6 +3826,8 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
     const totalRankingPosition = totalRankingFallbackIndex >= 0
       ? totalRankingFallbackIndex + 1
       : null;
+    const rankedInTotal = edition === 'total' && totalRankingFallbackIndex >= 0;
+    const playerRadRow = rankedInTotal ? eligibleTotalRanking[totalRankingFallbackIndex] : categoryPlayerRadRow;
     const validatedResults = await filterItemsByEdition(
       await buildAllValidatedCrucesForPlayerQuery(category),
       edition,
@@ -3863,7 +3887,7 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
       },
       rad: playerRadRow?.rad ?? null,
       radPenalty: playerRadRow?.radPenalty ?? null,
-      radContext,
+      radContext: rankedInTotal ? eligibleTotalContext : radContext,
       total: matches.length,
       pairTotal: pairMatches.length,
       matches,
@@ -4159,29 +4183,65 @@ function buildRadRankingFromResults(results = [], options = {}) {
   return buildRadRankingFromPlayerRows(buildPlayerRowsFromResults(results, options));
 }
 
-async function getRegisteredPlayerIdsByCanonicalName(category = '') {
-  const division = String(category || '').trim().toLowerCase();
-  if (!division) return new Map();
-
-  const { rows } = await pool.query(
-    `
-    SELECT DISTINCT j.id, j.nombre
-    FROM jugadores j
-    INNER JOIN jugador_equipos je ON je.jugador_id = j.id
-    WHERE LOWER(je.categoria) = $1
-      AND TRIM(COALESCE(j.nombre, '')) <> ''
-    `,
-    [division]
-  );
+function buildConsultaPlayerIdentities(rows = []) {
+  const nameById = new Map();
   const idsByCanonicalName = new Map();
+  const idsByTeamAndName = new Map();
   for (const row of rows) {
     const canonicalName = canonicalTeamPlayerNameKey(row.nombre);
     const playerId = Number(row.id || 0);
     if (!canonicalName || !playerId) continue;
+    nameById.set(playerId, canonicalName);
     if (!idsByCanonicalName.has(canonicalName)) idsByCanonicalName.set(canonicalName, new Set());
     idsByCanonicalName.get(canonicalName).add(playerId);
+    for (const team of new Set([row.slug_uid, row.slug_base, row.team_name].map(normalizeTeamIdentity).filter(Boolean))) {
+      const key = `${team}::${canonicalName}`;
+      if (!idsByTeamAndName.has(key)) idsByTeamAndName.set(key, new Set());
+      idsByTeamAndName.get(key).add(playerId);
+    }
   }
-  return idsByCanonicalName;
+  return {
+    idsByCanonicalName,
+    resolveId(rawId, name, slug) {
+      const id = Number(rawId || 0) || null;
+      const canonicalName = canonicalTeamPlayerNameKey(name);
+      const registeredName = nameById.get(id);
+      if (!canonicalName || (id && (!registeredName || registeredName === canonicalName))) return id;
+
+      // Editar el nombre de un slot puede dejar el ID del jugador anterior.
+      // Solo se reasigna con un nombre de ficha único en el equipo de ese partido.
+      const team = normalizeTeamIdentity(slug);
+      const candidates = idsByTeamAndName.get(`${team}::${canonicalName}`);
+      if (team && candidates?.size === 1) return candidates.values().next().value;
+      return id;
+    }
+  };
+}
+
+async function getConsultaPlayerIdentities(category = '') {
+  const division = normalizeSlug(category);
+  if (!division) return buildConsultaPlayerIdentities();
+  const now = Date.now();
+  const cached = consultaIdentityCache.get(division);
+  if (cached?.expiresAt > now) return cached.value;
+
+  const value = pool.query(
+    `
+    SELECT DISTINCT j.id, j.nombre, e.slug_uid, e.slug_base, e.display_name AS team_name
+    FROM jugadores j
+    INNER JOIN jugador_equipos je ON je.jugador_id = j.id
+    LEFT JOIN equipos e ON e.id = je.equipo_id
+    WHERE LOWER(je.categoria) = $1
+      AND TRIM(COALESCE(j.nombre, '')) <> ''
+    `,
+    [division]
+  ).then(({ rows }) => buildConsultaPlayerIdentities(rows)).catch((err) => {
+    if (consultaIdentityCache.get(division)?.value === value) consultaIdentityCache.delete(division);
+    console.warn('No se pudieron resolver las identidades del historial', err?.code || err?.message);
+    return buildConsultaPlayerIdentities();
+  });
+  consultaIdentityCache.set(division, { expiresAt: now + VALIDATED_CRUCES_CACHE_TTL_MS, value });
+  return value;
 }
 
 async function getPromotedPlayerKeys(category = '') {
@@ -4441,7 +4501,7 @@ async function buildRadRankingForCategory(category = '', edition = CURRENT_EDITI
       // identidad contra las fichas registradas en todas las ediciones evita
       // que la consulta individual y la consulta por equipo armen mitades
       // distintas de la misma ficha.
-      const registeredIdsByCanonicalName = await getRegisteredPlayerIdsByCanonicalName(division);
+      const { idsByCanonicalName: registeredIdsByCanonicalName } = await getConsultaPlayerIdentities(division);
       const rankingData = buildRadRankingFromResults(results, {
         mergeHistoricalIdentities: true,
         registeredIdsByCanonicalName
@@ -4502,10 +4562,11 @@ async function findJugadorResultadoSuggestionsByCategory(category = '', q = '', 
     console.warn('Falling back to cruces_validations for player suggestions', err?.code || err?.message || err);
   }
 
+  const identities = await getConsultaPlayerIdentities(division);
   const storedSuggestions = rows
     .filter((row) => includesNormalizedName(row.name, query))
     .map((row) => ({
-      id: Number(row.id),
+      id: identities.resolveId(row.id, row.name, row.equipo_slug || row.equipo_nombre),
       name: String(row.name || '').trim(),
       teamSlug: row.equipo_slug,
       teamName: row.equipo_nombre,
@@ -5226,28 +5287,30 @@ router.get('/team-query', requireAdminForPrivateCategory, async (req, res) => {
       if (Number(item.id || 0)) {
         categoryPlayersByKey.set(`id:${Number(item.id)}`, item);
       }
-      categoryPlayersByKey.set(`${normalizeText(item.name)}::${canonicalPlayerTeamSlug(item.teamSlug)}`, item);
+      const nameKey = `${canonicalTeamPlayerNameKey(item.name)}::${normalizeTeamIdentity(item.teamSlug)}`;
+      categoryPlayersByKey.set(nameKey, categoryPlayersByKey.has(nameKey) ? null : item);
     });
 
     const playersMap = new Map();
     const playerKeyById = new Map();
-    const playerKeyByName = new Map();
+    const playerKeysByName = new Map();
     const ensureTeamPlayer = (playerInfo) => {
       const playerId = Number(playerInfo?.id || 0) || null;
       const playerName = String(playerInfo?.name || playerInfo || '').trim();
-      const normalizedName = normalizeText(playerName);
       const identityName = canonicalTeamPlayerNameKey(playerName);
-      if (!normalizedName) return null;
-      const knownKey = (playerId ? playerKeyById.get(playerId) : null)
-        || playerKeyByName.get(identityName)
-        || null;
-      const key = knownKey || (playerId ? `id:${playerId}` : `name:${identityName}`);
-      const categoryNameKey = `${normalizedName}::${canonicalPlayerTeamSlug(exactTeam.slug_uid || exactTeam.slug_base)}`;
+      if (!identityName) return null;
+      const keysWithName = playerKeysByName.get(identityName) || new Set();
+      const nameKey = keysWithName.size === 1 ? keysWithName.values().next().value : null;
+      const namePlayerId = Number(playersMap.get(nameKey)?.id || 0);
+      const compatibleKey = !playerId || !namePlayerId || playerId === namePlayerId ? nameKey : null;
+      const key = playerKeyById.get(playerId) || compatibleKey || (playerId ? `id:${playerId}` : `name:${identityName}`);
+      const categoryNameKey = `${identityName}::${normalizeTeamIdentity(exactTeam.slug_uid || exactTeam.slug_base)}`;
+      const nameCategoryRow = categoryPlayersByKey.get(categoryNameKey);
       const idCategoryRow = playerId ? categoryPlayersByKey.get(`id:${playerId}`) : null;
-      const categoryRow = categoryPlayersByKey.get(categoryNameKey)
-        || (idCategoryRow && teamInfoMatchesSide(exactTeam, idCategoryRow.teamSlug, idCategoryRow.teamName)
-          ? idCategoryRow
-          : null)
+      const categoryRow = (idCategoryRow && teamInfoMatchesSide(exactTeam, idCategoryRow.teamSlug, idCategoryRow.teamName)
+        ? idCategoryRow
+        : null)
+        || (nameCategoryRow && (!playerId || !nameCategoryRow.id || playerId === Number(nameCategoryRow.id)) ? nameCategoryRow : null)
         || (Number(playerInfo?.played || 0) > 0 ? playerInfo : null);
       if (!playersMap.has(key)) {
         playersMap.set(key, categoryRow ? { ...categoryRow } : {
@@ -5275,7 +5338,8 @@ router.get('/team-query', requireAdminForPrivateCategory, async (req, res) => {
         });
       }
       if (playerId) playerKeyById.set(playerId, key);
-      playerKeyByName.set(identityName, key);
+      keysWithName.add(key);
+      playerKeysByName.set(identityName, keysWithName);
       return playersMap.get(key);
     };
 
@@ -5367,6 +5431,9 @@ module.exports.getTournamentRanking = async function (category) {
   return sortPlayerRankingRows(buildRadRankingFromPlayerRows(eligible).ranking, 'rad', 'desc');
 };
 module.exports.__test = {
+  buildConsultaPlayerIdentities,
+  normalizeConsultaPlanilla,
+  buildPlayerMatchesFromValidatedResults,
   mergePlayerSuggestions,
   playerSuggestionTeamsMatch,
   samePlayerIdentity,

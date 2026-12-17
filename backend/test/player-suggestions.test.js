@@ -2,6 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const {
+  buildConsultaPlayerIdentities,
+  normalizeConsultaPlanilla,
+  buildPlayerMatchesFromValidatedResults,
   mergePlayerSuggestions,
   samePlayerIdentity,
   sortPlayerMatchByDateAndRow,
@@ -10,6 +13,64 @@ const {
   sortPlayerRankingRows,
   collectLlavesMatchKeys
 } = require('../src/routes/cruces.routes.db').__test;
+
+test('el historial y el ranking concilian IDs desfasados y partidos históricos de Oldies sin fusionar fichas', () => {
+  const gerk = { id: 1468, name: 'Ezequiel Daniel Gerk' };
+  const carlos = { id: 2668, name: 'Carlos Corral' };
+  const dario = { id: 1462, name: 'Darío Rubén Serrano' };
+  const identities = buildConsultaPlayerIdentities([gerk, carlos, dario].map(({ id, name }) => ({
+    id, nombre: name, slug_uid: 'oldies3ra_tercera', slug_base: 'oldies3ra', team_name: 'OLDIES'
+  })));
+  const makeMatch = (fechaISO, localSlug, names, ids, localScores, rivalScores) => {
+    const raw = { individuales: names, jugadorIds: { individuales: ids } };
+    return {
+      fechaISO, category: 'tercera', localSlug, localName: 'OLDIES',
+      visitanteSlug: 'rival', visitanteName: 'Rival',
+      localPlanilla: normalizeConsultaPlanilla(raw, localSlug, identities),
+      visitantePlanilla: { individuales: names.map((_, i) => `Rival ${i}`) },
+      local: { scoreRows: localScores }, visitante: { scoreRows: rivalScores }
+    };
+  };
+  const date = makeMatch('2026-08-25', 'oldies', [dario.name, gerk.name], [gerk.id, carlos.id], [5, 5], [1, 2]);
+  assert.deepEqual(date.localPlanilla.jugadorIds.individuales, [dario.id, gerk.id]);
+  const matches = [
+    makeMatch('2026-12-15', 'oldies3ra_tercera', [gerk.name], [null], [1], [5]),
+    date,
+    makeMatch('2026-08-11', 'oldies', [carlos.name], [carlos.id], [5], [4]),
+    makeMatch('2026-05-19', 'oldies3ra', [gerk.name], [null], [5], [3])
+  ];
+  for (const [subset, expected] of [[matches.slice(0, 3), 2], [matches, 3]]) {
+    const detail = buildPlayerMatchesFromValidatedResults(subset, gerk).matches;
+    const ranking = buildPlayerRowsFromResults(subset, { mergeHistoricalIdentities: true, registeredIdsByCanonicalName: identities.idsByCanonicalName });
+    assert.equal(detail.length, expected);
+    assert.equal(detail.find((m) => m.fechaISO === '2026-08-25').row, 2);
+    assert.equal(detail.filter((m) => m.result === 'perdido').length, 1);
+    assert.equal(ranking.filter((p) => p.name === gerk.name).length, 1);
+    assert.equal(ranking.find((p) => p.id === gerk.id).played, expected);
+    assert.equal(ranking.find((p) => p.id === carlos.id).played, 1);
+  }
+  assert.equal(identities.resolveId(carlos.id, gerk.name, 'oldies'), gerk.id);
+  assert.equal(identities.resolveId(carlos.id, carlos.name, 'oldies'), carlos.id);
+});
+
+test('no corrige un ID sin evidencia de un único jugador del mismo nombre en ese equipo', () => {
+  const identities = buildConsultaPlayerIdentities([
+    { id: 1, nombre: 'Otro Jugador', slug_base: 'oldies3ra' },
+    { id: 2, nombre: 'Nombre Repetido', slug_base: 'oldies' },
+    { id: 3, nombre: 'Nombre Repetido', slug_base: 'oldies3ra' },
+    { id: 4, nombre: 'Nombre Repetido', slug_base: 'un-equipo-distinto' }
+  ]);
+  assert.equal(identities.resolveId(null, 'Nombre Repetido', 'oldies3ra_tercera'), null);
+  assert.equal(identities.resolveId(1, 'Nombre Repetido', 'oldies'), 1);
+  assert.equal(identities.resolveId(2, 'Nombre Repetido', 'oldies'), 2);
+  assert.equal(identities.resolveId(3, 'Nombre Repetido', 'oldies'), 3);
+  assert.equal(identities.resolveId(null, 'Nombre Repetido', 'un-equipo-distinto'), 4);
+  assert.equal(identities.resolveId(1, 'Nombre Repetido', 'sin-padrón'), 1);
+  const ref = { pareja1: ['Nombre Repetido'], jugadorIds: { pareja1: [null] } };
+  const fixed = normalizeConsultaPlanilla(ref, 'un-equipo-distinto', identities);
+  assert.deepEqual(fixed.jugadorIds.pareja1, [4]);
+  assert.deepEqual(ref.jugadorIds.pareja1, [null]);
+});
 
 test('incluye los partidos reales de llaves entre las fechas validas del ranking', () => {
   const keys = collectLlavesMatchKeys([{
