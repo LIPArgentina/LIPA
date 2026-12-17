@@ -51,14 +51,14 @@ const archived = (date, team, rival, name, id, score) => ({
 
 test('Sergio tiene un solo historial entre ediciones y clubes sin contar dos veces lo ya validado', () => {
   const identities = registry('segunda', [
-    [2530, 'Sergio Pereyra', 'thewest'], [2530, 'Sergio Pereyra', 'legendarios']
+    [2530, 'Sergio Pereyra', 'eltrebolmoreno'], [2530, 'Sergio Pereyra', 'thewest'], [2530, 'Sergio Pereyra', 'legendarios']
   ]);
   const history = buildConsultaEventHistory([
     validated({ date: '2026-07-27', edition: 6, team: 'thewest', rival: 'alba', name: 'Sergio Pereira', id: 2530, scores: [6, 2], mates: ['Sergio Pereira', 'Compañero'] }),
     validated({ date: '2026-11-05', edition: 7, team: 'legendarios', rival: 'eltrebol', name: 'Sergio Pereyra', id: 2530, scores: [4, 6] })
   ], [
     archived('2026-07-27', 'west', 'albapool', 'Sergio Pereira', 2530, 2),
-    archived('2026-04-20', 'thewest', 'alba', 'Sergio Pereira', null, 6)
+    archived('2026-04-20', 'eltrebolmoreno', 'alba', 'Sergio Pereira', null, 6)
   ], 'segunda', calendar, identities);
   const individual = history.filter((e) => e.playerId === 2530 && e.modality === 'individual');
   assert.equal(individual.length, 3);
@@ -72,7 +72,8 @@ test('Sergio tiene un solo historial entre ediciones y clubes sin contar dos vec
   assert.equal(team.pairPlayers.find((p) => p.id === 2530).played, 1);
   assert.equal(consultaPlayerSuggestions(history, [], 'Sergio Pereira', true)[0].id, 2530);
   const totalWest = buildConsultaTeamPlayers(history, { slug_base: 'thewest' }, aggregateConsultaEvents(history));
-  assert.equal(totalWest.players.find((p) => p.id === 2530).played, 2);
+  assert.equal(totalWest.players.find((p) => p.id === 2530).played, 1);
+  assert.equal(identities.resolveId(null, 'Sergio Pereira', 'eltrebolmoreno_segunda'), 2530);
 });
 
 test('las variantes verificadas se vinculan solo con su ficha y su club histórico', () => {

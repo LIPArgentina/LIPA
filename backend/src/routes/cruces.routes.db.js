@@ -4411,6 +4411,7 @@ function buildRadRankingFromResults(results = [], options = {}) {
 }
 
 const CONSULTA_VERIFIED_ALIASES = new Map([
+  ['segunda:eltrebolmoreno:SERGIO PEREIRA', 'SERGIO PEREYRA'],
   ['segunda:thewest:SERGIO PEREIRA', 'SERGIO PEREYRA'],
   ['segunda:legendarios:SERGIO PEREIRA', 'SERGIO PEREYRA'],
   ['tercera:duckhunter:GUILLERMO ORTEGA', 'GUILLERMO ANTONIO ORTEGA'],
