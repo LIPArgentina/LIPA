@@ -1,0 +1,47 @@
+.final-especial-page {
+  margin: 0;
+  background: #0d0f13;
+}
+
+.final-especial-page .final-especial {
+  min-height: 100vh;
+  padding: 10px;
+}
+
+.final-especial {
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 10px;
+}
+
+.final-especial__flyer {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: max(100px, calc(100vh - 128px));
+  max-height: max(100px, calc(100dvh - 128px));
+  object-fit: contain;
+}
+
+.final-especial__cta {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: min(100%, 360px);
+  min-height: 46px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #ffdd73, #e8ab1c);
+  color: #15100a;
+  font: 800 1rem/1.2 system-ui, sans-serif;
+  text-align: center;
+  text-decoration: none;
+}
+
+.final-especial__cta:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}

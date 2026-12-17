@@ -830,23 +830,19 @@ function setupBannerPopupLinks() {
   });
 }
 
-function setupSorteoNotice() {
-  const modal = document.getElementById('promoSorteoModal');
-  const closeButton = document.getElementById('closePromoSorteo');
-  const mount = document.getElementById('promoSorteoAviso');
-  if (!modal || !closeButton || !mount || !window.LipaSorteoAviso) return;
+function setupFinalEspecialNotice() {
+  if (new URLSearchParams(location.search).get("ver") === "en-vivo") return;
+  const modal = document.getElementById("finalEspecialModal");
+  const closeButton = document.getElementById("closeFinalEspecial");
+  const flyer = modal?.querySelector(".final-especial__flyer");
+  if (!flyer || !closeButton) return;
 
-  closeButton.addEventListener('click', () => modal.close());
-  modal.addEventListener('click', (event) => {
+  closeButton.addEventListener("click", () => modal.close());
+  modal.addEventListener("click", (event) => {
     if (event.target === modal) modal.close();
   });
-  const disconnect = window.LipaSorteoAviso.connect(mount, {
-    onReady: ({ mode }) => {
-      if (mode !== 'finished') modal.showModal();
-      else disconnect();
-    }
-  });
-  modal.addEventListener('close', disconnect, { once: true });
+  flyer.src = flyer.dataset.src;
+  modal.showModal();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -864,5 +860,5 @@ document.addEventListener("DOMContentLoaded", () => {
   setupAscensosLipaModal();
   setupFlyerImageZoom();
   setupBannerPopupLinks();
-  setupSorteoNotice();
+  setupFinalEspecialNotice();
 });
