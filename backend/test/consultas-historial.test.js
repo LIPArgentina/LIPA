@@ -3,7 +3,8 @@ const assert = require('node:assert/strict');
 process.env.DATABASE_URL ||= 'postgres://test:test@127.0.0.1:1/test';
 const {
   buildConsultaCalendar, buildConsultaPlayerIdentities, buildConsultaEventHistory,
-  consultaEventsForEdition, aggregateConsultaEvents, buildConsultaTeamPlayers, consultaPlayerSuggestions
+  consultaEventsForEdition, aggregateConsultaEvents, buildConsultaTeamPlayers, consultaPlayerSuggestions,
+  buildConsultasRadRanking
 } = require('../src/routes/cruces.routes.db').__test;
 
 const jornada = (edicion, date, local, visitante, reprogramadoPara) => ({
@@ -103,4 +104,38 @@ test('dos homónimos del mismo club tienen estadísticas, parejas y selecciones 
   const suggestions = consultaPlayerSuggestions(history, [], name, true);
   assert.equal(suggestions.length, 2);
   assert(suggestions.every((s) => s.label.endsWith(`#${s.id}`)));
+});
+
+test('Tercera usa efectividad y participación en cada edición y en Total; Segunda conserva su fórmula', () => {
+  const editions = [
+    [{ id: 1, played: 6, wins: 3 }, { id: 2, played: 8, wins: 5 }],
+    [{ id: 1, played: 8, wins: 8 }, { id: 2, played: 10, wins: 8 }, { id: 3, played: 12, wins: 8 }]
+  ];
+  const total = [{ id: 1, played: 14, wins: 11 }, { id: 2, played: 18, wins: 13 }];
+  for (const rows of [...editions, total]) {
+    const third = buildConsultasRadRanking('tercera', rows);
+    const second = buildConsultasRadRanking('segunda', rows);
+    assert.equal(third.radContext.formula, 'effectiveness_participation_harmonic');
+    assert.equal(third.radContext.maxPlayed, Math.max(...rows.map((p) => p.played)));
+    assert(second.radContext.force >= 1);
+    assert.equal(second.radContext.formula, undefined);
+  }
+  const ranking = buildConsultasRadRanking('tercera', editions[1]).ranking;
+  assert.equal(ranking.find((p) => p.id === 1).rad, 80);
+  assert.equal(ranking.find((p) => p.id === 2).rad, 81.6);
+  assert.equal(ranking.find((p) => p.id === 3).rad, 80);
+});
+
+test('la consulta grupal de Tercera calcula la participación contra el máximo de la categoría', () => {
+  const events = Array.from({ length: 8 }, () => ({
+    modality: 'individual', playerKey: 'id:1', playerId: 1, registeredName: 'Jugador',
+    teamSlug: 'oldies', teamName: 'OLDIES', result: 'ganado', triangulosFavor: 5, triangulosContra: 2
+  }));
+  const { ranking, radContext } = buildConsultasRadRanking('tercera', [
+    ...aggregateConsultaEvents(events), { id: 2, teamSlug: 'otro', played: 12, wins: 8 }
+  ]);
+  const group = buildConsultaTeamPlayers(events, { slug_base: 'oldies', display_name: 'OLDIES' }, ranking, [], radContext);
+  assert.equal(group.players[0].rad, ranking.find((p) => p.id === 1).rad);
+  assert.equal(group.players[0].rad, 80);
+  assert.equal(group.players[0].radParticipation, 0.6667);
 });

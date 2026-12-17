@@ -20,6 +20,8 @@
   const $radInfo = document.getElementById('btnRadInfo');
   const $radModal = document.getElementById('radModal');
   const $radClose = document.getElementById('btnRadClose');
+  const $radFormulaStandard = document.getElementById('radFormulaStandard');
+  const $radFormulaParticipation = document.getElementById('radFormulaParticipation');
   const $playerPhotoModal = document.getElementById('playerPhotoModal');
   const $playerPhotoName = document.getElementById('playerPhotoName');
   const $playerPhotoImage = document.getElementById('playerPhotoImage');
@@ -350,6 +352,12 @@
     const wins = toNumber(item?.wins);
     const effectiveness = played > 0 ? (wins / played) * 100 : 0;
     const maxPlayed = toNumber(context?.maxPlayed);
+    if (context?.formula === 'effectiveness_participation_harmonic') {
+      const ratio = effectiveness / 100;
+      const participation = maxPlayed > 0 ? played / maxPlayed : 0;
+      const total = ratio + participation;
+      return { ...item, effectiveness: round1(effectiveness), rad: total > 0 ? round1(200 * ratio * participation / total) : 0 };
+    }
     const force = toNumber(context?.force) || 1;
     const penalty = maxPlayed > 0 && played > 0
       ? 1 + ((maxPlayed - played) / maxPlayed) * force
@@ -378,6 +386,9 @@
 
   function openRadModal() {
     if (!$radModal) return;
+    const participation = $category?.value === 'tercera';
+    if ($radFormulaStandard) $radFormulaStandard.hidden = participation;
+    if ($radFormulaParticipation) $radFormulaParticipation.hidden = !participation;
     $radModal.hidden = false;
     document.body.classList.add('modal-open');
   }
