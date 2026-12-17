@@ -132,6 +132,7 @@
     const team = String(item?.teamName || fallbackTeam || '');
     return `<button class="player-search-button" type="button"
         data-player-search="1"
+        data-player-id="${Number(item?.id || item?.playerId || 0) || ''}"
         data-player-name="${escapeAttribute(name)}"
         data-player-team="${escapeAttribute(team)}"
         data-player-edition="${escapeAttribute(edition)}"
@@ -1064,7 +1065,7 @@
     }
   }
 
-  async function searchPlayer(ev, retryingSuggestion = false) {
+  async function searchPlayer(ev, retryingSuggestion = false, selectedPlayerId = null) {
     ev?.preventDefault();
 
     clearResults();
@@ -1078,17 +1079,19 @@
       setStatus('Seleccioná una categoría y escribí al menos 2 letras de un jugador o equipo.', 'error');
       return;
     }
-    lastExecutedSearch = { mode: 'individual', query: q };
+    lastExecutedSearch = { mode: 'individual', query: q, playerId: selectedPlayerId };
 
     try {
-      const data = await fetchJson(apiUrl('/api/cruces/player-query?category=' + encodeURIComponent(category) + '&q=' + encodeURIComponent(q) + '&edition=' + encodeURIComponent(currentSearchEdition)));
+      const params = new URLSearchParams({ category, q, edition: currentSearchEdition });
+      if (selectedPlayerId) params.set('playerId', selectedPlayerId);
+      const data = await fetchJson(apiUrl('/api/cruces/player-query?' + params.toString()));
       renderSuggestions(Array.isArray(data?.suggestions) ? data.suggestions : lastSuggestions);
 
       if (!data?.player) {
         const count = Array.isArray(data?.suggestions) ? data.suggestions.length : 0;
-        if (!retryingSuggestion && count === 1 && data.suggestions[0]?.label) {
+        if (!selectedPlayerId && !retryingSuggestion && count === 1 && data.suggestions[0]?.label) {
           $player.value = data.suggestions[0].label;
-          await searchPlayer(null, true);
+          await searchPlayer(null, true, data.suggestions[0].id || null);
           return;
         }
         setStatus(count ? 'Elegí una coincidencia de la lista y volvé a buscar.' : 'No se encontraron jugadores con esa búsqueda.', count ? 'info' : 'error');
@@ -1100,7 +1103,7 @@
           ? data.player.name
           : `${data.player.name}${data.player.teamName ? ` · ${data.player.teamName}` : ''}`;
         $player.value = playerLabel;
-        lastExecutedSearch = { mode: 'individual', query: playerLabel };
+        lastExecutedSearch = { mode: 'individual', query: playerLabel, playerId: data.player.id || null };
       }
       setStatus('', 'info');
       renderSummary(data);
@@ -1112,6 +1115,7 @@
   }
 
   async function searchPlayerFromRanking(button) {
+    const playerId = Number(button?.dataset.playerId || 0) || null;
     const playerName = String(button?.dataset.playerName || '').trim();
     const teamName = String(button?.dataset.playerTeam || '').trim();
     const edition = String(button?.dataset.playerEdition || currentSearchEdition || '6').toLowerCase();
@@ -1122,7 +1126,7 @@
     $player.value = teamName ? `${playerName} · ${teamName}` : playerName;
     if ($team) $team.value = '';
     renderTeamSuggestions([]);
-    await searchPlayer(null);
+    await searchPlayer(null, false, playerId);
     $summary?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
@@ -1200,7 +1204,7 @@
       && lastExecutedSearch?.query === currentQuery;
     if (shouldRepeatSearch) {
       if (currentConsultMode === 'group') await searchTeam();
-      else await searchPlayer();
+      else await searchPlayer(null, false, lastExecutedSearch?.playerId);
       return;
     }
     if (currentConsultMode === 'individual') scheduleSuggestions();

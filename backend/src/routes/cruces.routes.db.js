@@ -24,16 +24,22 @@ const radRankingCache = new Map();
 const VALIDATED_CRUCES_CACHE_TTL_MS = 15_000;
 const validatedCrucesCache = new Map();
 const consultaIdentityCache = new Map();
+const consultaCalendarCache = new Map();
+const consultaHistoryCache = new Map();
 
 function invalidateValidatedStatsCache() {
   validatedCrucesCache.clear();
   radRankingCache.clear();
   consultaIdentityCache.clear();
+  consultaCalendarCache.clear();
+  consultaHistoryCache.clear();
 }
 
 function invalidateManualCrucesCaches() {
   radRankingCache.clear();
   consultaIdentityCache.clear();
+  consultaCalendarCache.clear();
+  consultaHistoryCache.clear();
   if (typeof validatedCrucesCache !== 'undefined' && validatedCrucesCache?.clear) {
     validatedCrucesCache.clear();
   }
@@ -97,6 +103,9 @@ async function inferEditionFromDate(dateValue, category = '') {
 async function filterItemsByEdition(items = [], edition = CURRENT_EDITION, category = '') {
   if (edition === 'total') return items;
   const normalizedCategory = String(category || '').trim().toLowerCase();
+  if (usesConsultaHistory(normalizedCategory)) {
+    return items.filter((item) => item.edition === Number(edition));
+  }
   // Primera se disputa dentro de las planillas de Segunda. Para su ranking de
   // la Edición Especial, el corte de fechas debe salir del fixture de Segunda.
   const editionCategory = normalizedCategory === 'primera' && Number(edition) === SECOND_SPECIAL_EDITION
@@ -3217,8 +3226,70 @@ function collectLlavesMatchKeys(llavesRows = []) {
   return keys;
 }
 
+function usesConsultaHistory(category) {
+  return category === 'segunda' || category === 'tercera';
+}
+
+function consultaMatchKey(date, local, visitante) {
+  const pair = [normalizeTeamIdentity(local), normalizeTeamIdentity(visitante)].sort();
+  return date && pair.every(Boolean) ? `${date}::${pair.join('::')}` : '';
+}
+
+function buildConsultaCalendar(fixtures = [], brackets = []) {
+  const scheduled = new Map();
+  const starts = new Map();
+  const add = (key, edition) => {
+    if (!key || !Number.isInteger(edition) || edition < 1) return;
+    if (!scheduled.has(key)) scheduled.set(key, new Set());
+    scheduled.get(key).add(edition);
+  };
+  for (const row of fixtures) {
+    const edition = Number(row.edicion);
+    if (!Number.isInteger(edition) || edition < 1) continue;
+    for (const fecha of row.data?.fechas || []) {
+      const nominalDate = normalizeDateOnly(fecha.date);
+      if (nominalDate && (!starts.get(edition) || nominalDate < starts.get(edition))) starts.set(edition, nominalDate);
+      for (const { date, local, visitante } of extractFixtureMatches(fecha)) {
+        add(consultaMatchKey(date, local, visitante), edition);
+      }
+    }
+  }
+  for (const row of brackets) {
+    for (const key of collectLlavesMatchKeys([row])) add(key, Number(row.edicion));
+  }
+  const boundaries = [...starts.entries()].sort((a, b) => b[1].localeCompare(a[1]));
+  return {
+    keys: () => scheduled.keys(),
+    editionFor(date, local, visitante, storedEdition) {
+      const candidates = scheduled.get(consultaMatchKey(date, local, visitante));
+      if (candidates?.size === 1) return candidates.values().next().value;
+      const byDate = boundaries.find(([, start]) => date >= start)?.[0];
+      if (byDate && (!candidates || candidates.has(byDate))) return byDate;
+      const stored = Number(storedEdition);
+      if (Number.isInteger(stored) && stored >= 1 && (!candidates || candidates.has(stored))) return stored;
+      return candidates ? [...candidates].sort((a, b) => a - b)[0] : DEFAULT_HISTORIC_EDITION;
+    }
+  };
+}
+
+function getConsultaCalendar(category) {
+  if (!category) return Promise.resolve(buildConsultaCalendar());
+  const cached = consultaCalendarCache.get(category);
+  const now = Date.now();
+  if (cached?.until > now) return cached.value;
+  const value = Promise.all([
+    pool.query(`SELECT edicion, data FROM fixtures WHERE category = $1 AND kind IN ('ida', 'vuelta')`, [category]),
+    pool.query(`SELECT edicion, data FROM llaves_data WHERE LOWER(category) = $1`, [category])
+  ]).then(([fixtures, brackets]) => buildConsultaCalendar(fixtures.rows, brackets.rows)).catch((err) => {
+    if (consultaCalendarCache.get(category)?.value === value) consultaCalendarCache.delete(category);
+    throw err;
+  });
+  consultaCalendarCache.set(category, { value, until: now + VALIDATED_CRUCES_CACHE_TTL_MS });
+  return value;
+}
+
 async function buildAllValidatedCrucesForPlayerQueryUncached(category = '') {
-  const [{ rows }, { rows: teamRows }, { rows: fixtureRows }, { rows: llavesRows }, { rows: historicMatchRows }] = await Promise.all([
+  const [{ rows }, { rows: teamRows }, calendar, { rows: historicMatchRows }] = await Promise.all([
     pool.query(
       `
       SELECT fecha_key, team, status_json, validated, updated_at
@@ -3233,12 +3304,7 @@ async function buildAllValidatedCrucesForPlayerQueryUncached(category = '') {
       ORDER BY id ASC
       `
     ),
-    category
-      ? pool.query(`SELECT data FROM fixtures WHERE category = $1`, [String(category).trim().toLowerCase()])
-      : Promise.resolve({ rows: [] }),
-    category
-      ? pool.query(`SELECT data FROM llaves_data WHERE LOWER(category) = $1`, [String(category).trim().toLowerCase()])
-      : Promise.resolve({ rows: [] }),
+    getConsultaCalendar(category),
     category
       ? pool.query(
           `SELECT DISTINCT fecha_key FROM jugador_resultados WHERE categoria = $1`,
@@ -3247,27 +3313,7 @@ async function buildAllValidatedCrucesForPlayerQueryUncached(category = '') {
       : Promise.resolve({ rows: [] })
   ]);
 
-  const categoryMatchKeys = new Set();
-  for (const fixtureRow of fixtureRows) {
-    const fechas = Array.isArray(fixtureRow?.data?.fechas) ? fixtureRow.data.fechas : [];
-    for (const fecha of fechas) {
-      const tablas = Array.isArray(fecha?.tablas) ? fecha.tablas : [];
-      for (const tabla of tablas) {
-        const equipos = Array.isArray(tabla?.equipos) ? tabla.equipos : [];
-        for (let index = 0; index + 1 < equipos.length; index += 2) {
-          const dateKey = getFixtureMatchDate(fecha, equipos[index], equipos[index + 1]);
-          const pair = [
-            normalizeTeamIdentity(equipos[index]?.equipo),
-            normalizeTeamIdentity(equipos[index + 1]?.equipo)
-          ].filter(Boolean).sort();
-          if (dateKey && pair.length === 2) categoryMatchKeys.add(`${dateKey}::${pair.join('::')}`);
-        }
-      }
-    }
-  }
-  for (const key of collectLlavesMatchKeys(llavesRows)) {
-    categoryMatchKeys.add(key);
-  }
+  const categoryMatchKeys = new Set(calendar.keys());
   for (const historicRow of historicMatchRows) {
     const parts = String(historicRow?.fecha_key || '').split('::');
     const dateKey = normalizeDateOnly(parts[0]);
@@ -3318,7 +3364,7 @@ async function buildAllValidatedCrucesForPlayerQueryUncached(category = '') {
     const localSlug = normalizeSlug(parts[1] || '');
     const visitanteSlug = normalizeSlug(parts[2] || '');
 
-    if (!localSlug || !visitanteSlug) continue;
+    if (!localSlug || !visitanteSlug || (usesConsultaHistory(category) && parts[3] === 'desempate')) continue;
     if (category && categoryMatchKeys.size) {
       const pair = [normalizeTeamIdentity(localSlug), normalizeTeamIdentity(visitanteSlug)].sort();
       if (!categoryMatchKeys.has(`${matchDate}::${pair.join('::')}`)) continue;
@@ -3358,6 +3404,7 @@ async function buildAllValidatedCrucesForPlayerQueryUncached(category = '') {
     results.push({
       fechaISO: matchDate,
       category: category || localInfo?.division || visitanteInfo?.division || null,
+      edition: calendar.editionFor(matchDate, localSlug, visitanteSlug),
       localSlug,
       visitanteSlug,
       localName: localInfo?.display_name || localSlug,
@@ -3617,6 +3664,132 @@ function sortPlayerMatchByDateAndRow(a = {}, b = {}) {
     || Number(a.row || a.pairNumber || 0) - Number(b.row || b.pairNumber || 0);
 }
 
+function consultaPlayerKey(id, name, team) {
+  return Number(id) > 0 ? `id:${Number(id)}` : `name:${canonicalTeamPlayerNameKey(name)}::${normalizeTeamIdentity(team)}`;
+}
+
+function buildConsultaEventHistory(validated, stored, category, calendar, identities) {
+  const covered = new Set();
+  const seen = new Set();
+  const history = [];
+  const add = (item, modality) => {
+    const match = consultaMatchKey(item.fechaISO, item.teamSlug, item.opponentSlug);
+    if (!match || !item.playerName) return;
+    const playerId = identities.resolveId(item.playerId, item.playerName, item.teamSlug, { discardConflict: true });
+    const playerKey = consultaPlayerKey(playerId, item.playerName, item.teamSlug);
+    const slot = modality === 'pareja' ? `${item.pairNumber}::${playerKey}` : item.row;
+    const eventKey = `${match}::${normalizeTeamIdentity(item.teamSlug)}::${modality}::${slot}`;
+    if (seen.has(eventKey)) return;
+    seen.add(eventKey);
+    history.push({ ...item, playerId, playerKey, registeredName: identities.displayName(playerId) || item.playerName, modality });
+  };
+
+  for (const result of validated) {
+    const match = consultaMatchKey(result.fechaISO, result.localSlug, result.visitanteSlug);
+    if (!match) continue;
+    const { matches, pairMatches } = buildPlayerMatchesFromValidatedResults([result]);
+    if (matches.length || pairMatches.length) covered.add(match);
+    matches.forEach((item) => add(item, 'individual'));
+    pairMatches.forEach((item) => add(item, 'pareja'));
+  }
+
+  // Los cruces validados prevalecen completos. El archivo histórico solo
+  // aporta cruces sin planilla validada, nunca el mismo slot por segunda vez.
+  const legacy = new Map();
+  for (const row of stored) {
+    const date = normalizeDateOnly(row.fecha_iso);
+    const match = consultaMatchKey(date, row.equipo_slug, row.rival_slug);
+    if (!match || covered.has(match) || !row.jugador_nombre || !['individual', 'pareja'].includes(row.modalidad)) continue;
+    if (!legacy.has(match)) legacy.set(match, []);
+    legacy.get(match).push(row);
+  }
+  for (const rows of legacy.values()) {
+    for (const row of rows) {
+      const fechaISO = normalizeDateOnly(row.fecha_iso);
+      const rowNumber = Number(row.slot || 0);
+      const pairNumber = Number(row.pareja_index || row.slot || 0);
+      const own = normalizeTeamIdentity(row.equipo_slug);
+      const rival = normalizeTeamIdentity(row.rival_slug);
+      const slotOf = (other) => row.modalidad === 'pareja' ? Number(other.pareja_index || other.slot || 0) : Number(other.slot || 0);
+      const counterparts = rows.filter((other) => other.modalidad === row.modalidad && slotOf(other) === slotOf(row));
+      const opponents = counterparts.filter((other) => normalizeTeamIdentity(other.equipo_slug) === rival);
+      const companion = counterparts.find((other) => normalizeTeamIdentity(other.equipo_slug) === own && normalizeText(other.jugador_nombre) !== normalizeText(row.jugador_nombre));
+      add({
+        fechaISO, category,
+        edition: calendar.editionFor(fechaISO, row.equipo_slug, row.rival_slug, row.edicion),
+        playerId: row.jugador_id,
+        playerName: row.jugador_nombre,
+        teamSlug: row.equipo_slug,
+        teamName: row.equipo_nombre,
+        opponentSlug: row.rival_slug,
+        opponentName: row.rival_nombre,
+        opponentPlayerName: opponents[0]?.jugador_nombre || '',
+        companionName: companion?.jugador_nombre || '',
+        opponentPairPlayers: [...new Set(opponents.map((other) => other.jugador_nombre))],
+        row: rowNumber, pairNumber,
+        triangulosFavor: Number(row.triangulos_favor || 0),
+        triangulosContra: Number(row.triangulos_contra || 0),
+        result: row.resultado
+      }, row.modalidad);
+    }
+  }
+  return history.sort(sortPlayerMatchByDateAndRow);
+}
+
+function getConsultaHistory(category) {
+  const now = Date.now();
+  const cached = consultaHistoryCache.get(category);
+  if (cached?.until > now) return cached.value;
+  const value = Promise.all([
+    buildAllValidatedCrucesForPlayerQuery(category),
+    pool.query(`
+      SELECT id, to_char(fecha_iso, 'YYYY-MM-DD') AS fecha_iso, edicion,
+             jugador_id, jugador_nombre, equipo_slug, equipo_nombre, rival_slug, rival_nombre,
+             modalidad, slot, pareja_index, triangulos_favor, triangulos_contra, resultado
+      FROM jugador_resultados
+      WHERE categoria = $1
+      ORDER BY id DESC
+    `, [category]),
+    getConsultaCalendar(category),
+    getConsultaPlayerIdentities(category)
+  ]).then(([results, stored, calendar, identities]) => buildConsultaEventHistory(results, stored.rows, category, calendar, identities))
+    .catch((err) => {
+      if (consultaHistoryCache.get(category)?.value === value) consultaHistoryCache.delete(category);
+      throw err;
+    });
+  consultaHistoryCache.set(category, { value, until: now + VALIDATED_CRUCES_CACHE_TTL_MS });
+  return value;
+}
+
+function consultaEventsForEdition(history, edition) {
+  return edition === 'total' ? history : history.filter((row) => row.edition === Number(edition));
+}
+
+function aggregateConsultaEvents(events, modality = 'individual') {
+  const byPlayer = new Map();
+  for (const event of events) {
+    if (event.modality !== modality) continue;
+    if (!byPlayer.has(event.playerKey)) {
+      byPlayer.set(event.playerKey, {
+        playerKey: event.playerKey, id: event.playerId, name: event.registeredName,
+        teamSlug: event.teamSlug, teamName: event.teamName,
+        played: 0, wins: 0, losses: 0, draws: 0, triangulosFavor: 0, triangulosContra: 0
+      });
+    }
+    const row = byPlayer.get(event.playerKey);
+    row.played++;
+    row.triangulosFavor += event.triangulosFavor;
+    row.triangulosContra += event.triangulosContra;
+    if (event.result === 'ganado') row.wins++;
+    else if (event.result === 'perdido') row.losses++;
+    else row.draws++;
+  }
+  return [...byPlayer.values()].map((row) => ({
+    ...row, diff: row.triangulosFavor - row.triangulosContra,
+    effectiveness: 100 * row.wins / row.played
+  }));
+}
+
 function resultFromScores(ownScore, opponentScore) {
   const own = Number(ownScore || 0);
   const opponent = Number(opponentScore || 0);
@@ -3625,9 +3798,10 @@ function resultFromScores(ownScore, opponentScore) {
   return 'empatado';
 }
 
-function buildPlayerMatchesFromValidatedResults(results = [], exact = {}) {
+function buildPlayerMatchesFromValidatedResults(results = [], exact = null) {
   const matches = [];
   const pairMatches = [];
+  const included = (player) => player.name && (!exact || samePlayerIdentity(player, exact));
 
   for (const item of results) {
     const localPlayers = getIndividualPlayerRefs(item.localPlanilla);
@@ -3642,10 +3816,11 @@ function buildPlayerMatchesFromValidatedResults(results = [], exact = {}) {
       const localScore = Number(localScores[idx] ?? 0) || 0;
       const visitanteScore = Number(visitanteScores[idx] ?? 0) || 0;
 
-      if (localPlayer.name && samePlayerIdentity(localPlayer, exact)) {
+      if (included(localPlayer)) {
         matches.push({
           fechaISO: item.fechaISO,
           category: item.category,
+          edition: item.edition,
           playerId: localPlayer.id,
           playerName: localPlayer.name,
           teamSlug: item.localSlug,
@@ -3660,10 +3835,11 @@ function buildPlayerMatchesFromValidatedResults(results = [], exact = {}) {
         });
       }
 
-      if (visitantePlayer.name && samePlayerIdentity(visitantePlayer, exact)) {
+      if (included(visitantePlayer)) {
         matches.push({
           fechaISO: item.fechaISO,
           category: item.category,
+          edition: item.edition,
           playerId: visitantePlayer.id,
           playerName: visitantePlayer.name,
           teamSlug: item.visitanteSlug,
@@ -3685,20 +3861,18 @@ function buildPlayerMatchesFromValidatedResults(results = [], exact = {}) {
       const visitantePair = getPlanillaPlayerRefs(item.visitantePlanilla, section);
       const localScore = getPairScore(localScores, item.localPlanilla, pairIndex);
       const visitanteScore = getPairScore(visitanteScores, item.visitantePlanilla, pairIndex);
-      const localHit = localPair.find((player) => samePlayerIdentity(player, exact));
-      const visitanteHit = visitantePair.find((player) => samePlayerIdentity(player, exact));
-
-      if (localHit) {
+      for (const localHit of localPair.filter(included)) {
         pairMatches.push({
           fechaISO: item.fechaISO,
           category: item.category,
+          edition: item.edition,
           playerId: localHit.id,
           playerName: localHit.name,
           teamSlug: item.localSlug,
           teamName: item.localName,
           opponentSlug: item.visitanteSlug,
           opponentName: item.visitanteName,
-          companionName: localPair.find((player) => !samePlayerIdentity(player, exact))?.name || '',
+          companionName: localPair.find((player) => player !== localHit)?.name || '',
           opponentPairPlayers: visitantePair.map((player) => player.name).filter(Boolean),
           pairNumber: pairIndex + 1,
           triangulosFavor: localScore,
@@ -3707,17 +3881,18 @@ function buildPlayerMatchesFromValidatedResults(results = [], exact = {}) {
         });
       }
 
-      if (visitanteHit) {
+      for (const visitanteHit of visitantePair.filter(included)) {
         pairMatches.push({
           fechaISO: item.fechaISO,
           category: item.category,
+          edition: item.edition,
           playerId: visitanteHit.id,
           playerName: visitanteHit.name,
           teamSlug: item.visitanteSlug,
           teamName: item.visitanteName,
           opponentSlug: item.localSlug,
           opponentName: item.localName,
-          companionName: visitantePair.find((player) => !samePlayerIdentity(player, exact))?.name || '',
+          companionName: visitantePair.find((player) => player !== visitanteHit)?.name || '',
           opponentPairPlayers: localPair.map((player) => player.name).filter(Boolean),
           pairNumber: pairIndex + 1,
           triangulosFavor: visitanteScore,
@@ -3755,11 +3930,47 @@ async function normalizePlayerMatchTeamNames(entries = [], category = '') {
   }));
 }
 
+function consultaPlayerSuggestions(events, registered, query, hideTeam = false) {
+  const parsed = parsePlayerQuery(query);
+  const requestedName = canonicalTeamPlayerNameKey(parsed.name);
+  const rows = new Map();
+  const add = (playerKey, id, name, teamSlug, teamName, alias) => {
+    if (parsed.team && !samePlayerTeamSlug(teamSlug, parsed.team) && !sameNormalizedName(teamName, parsed.team)) return;
+    if (!includesNormalizedName(name, parsed.name) && !includesNormalizedName(alias, parsed.name)) return;
+    const exact = [name, alias].some((value) => canonicalTeamPlayerNameKey(value) === requestedName);
+    const existing = rows.get(playerKey);
+    if (existing) {
+      existing.exact ||= exact;
+    } else {
+      rows.set(playerKey, { playerKey, id, name, teamSlug, teamName, exact, label: hideTeam || !teamName ? name : `${name} · ${teamName}` });
+    }
+  };
+  for (const event of events) {
+    add(event.playerKey, event.playerId, event.registeredName, event.teamSlug, event.teamName, event.playerName);
+  }
+  for (const row of registered) {
+    add(consultaPlayerKey(row.id, row.name, row.teamSlug), row.id, row.name, row.teamSlug, row.teamName, row.name);
+  }
+  const labels = new Map();
+  for (const row of rows.values()) {
+    const key = normalizeText(row.label);
+    labels.set(key, (labels.get(key) || 0) + 1);
+  }
+  return [...rows.values()].map((row) => ({
+    ...row, label: row.id && labels.get(normalizeText(row.label)) > 1 ? `${row.label} #${row.id}` : row.label
+  })).sort((a, b) => Number(b.exact) - Number(a.exact) || a.label.localeCompare(b.label, 'es'));
+}
+
 router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => {
   setNoCache(res);
   try {
     const category = String(req.query.category || '').trim().toLowerCase();
-    const q = String(req.query.q || '').trim();
+    const query = String(req.query.q || '').trim();
+    const useHistory = usesConsultaHistory(category);
+    const selectedSuffix = useHistory ? query.match(/\s+#(\d+)$/) : null;
+    const selectedId = useHistory ? Number(req.query.playerId || selectedSuffix?.[1] || 0) : 0;
+    const q = selectedSuffix ? query.slice(0, selectedSuffix.index) : query;
+    const lookupQuery = selectedId ? parsePlayerQuery(q).name : q;
     const suggestOnly = String(req.query.suggest || '') === '1';
     const edition = normalizeEdition(req.query.edition, { allowTotal: true, defaultEdition: CURRENT_EDITION });
 
@@ -3771,19 +3982,27 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
       return res.json({ ok: true, category, q, edition, editionLabel: getEditionLabel(edition), suggestions: [], player: null, total: 0, pairTotal: 0, matches: [], pairMatches: [] });
     }
 
-    const [registeredSuggestions, resultadoSuggestions] = await Promise.all([
-      findRegisteredPlayerSuggestionsByCategory(category, q),
-      findJugadorResultadoSuggestionsByCategory(category, q, edition)
+    const [registeredSuggestions, resultSource] = await Promise.all([
+      findRegisteredPlayerSuggestionsByCategory(category, lookupQuery),
+      useHistory ? getConsultaHistory(category) : findJugadorResultadoSuggestionsByCategory(category, q, edition)
     ]);
-    const mergeOptions = { hideTeam: edition === 'total' };
-    const suggestions = Number(edition) === getActiveEditionForCategory(category)
-      ? mergePlayerSuggestions(registeredSuggestions, resultadoSuggestions, mergeOptions)
-      : mergePlayerSuggestions(resultadoSuggestions, registeredSuggestions, mergeOptions);
+    const events = useHistory ? consultaEventsForEdition(resultSource, edition) : null;
+    const candidates = useHistory
+      ? consultaPlayerSuggestions(events, registeredSuggestions, lookupQuery, edition === 'total')
+      : (Number(edition) === getActiveEditionForCategory(category)
+          ? mergePlayerSuggestions(registeredSuggestions, resultSource, { hideTeam: edition === 'total' })
+          : mergePlayerSuggestions(resultSource, registeredSuggestions, { hideTeam: edition === 'total' }));
+    const suggestions = candidates.slice(0, 12);
     if (suggestOnly) {
       return res.json({ ok: true, category, q, edition, editionLabel: getEditionLabel(edition), suggestions, player: null, total: 0, pairTotal: 0, matches: [], pairMatches: [] });
     }
 
-    const exact = resolveExactPlayerSuggestion(suggestions, q);
+    const exactNames = useHistory ? candidates.filter((item) => item.exact) : [];
+    const exact = useHistory
+      ? (selectedId
+          ? candidates.find((item) => Number(item.id) === selectedId)
+          : (exactNames.length === 1 ? exactNames[0] : null))
+      : resolveExactPlayerSuggestion(suggestions, q);
     if (!exact) {
       return res.json({ ok: true, category, q, edition, editionLabel: getEditionLabel(edition), suggestions, player: null, total: 0, pairTotal: 0, matches: [], pairMatches: [] });
     }
@@ -3795,7 +4014,7 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
       buildRadRankingForCategory(category, edition),
       buildRadRankingForCategory(category, 'total')
     ]);
-    const categoryPlayerRadRow = categoryRanking.find((item) =>
+    const categoryPlayerRadRow = useHistory ? categoryRanking.find((item) => item.playerKey === exact.playerKey) : categoryRanking.find((item) =>
       Number(item.id || 0) && Number(item.id) === Number(exact.id)
     ) || categoryRanking.find((item) =>
       sameNormalizedName(item.name, exact.name) && samePlayerTeamSlug(item.teamSlug, exact.teamSlug)
@@ -3818,7 +4037,9 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
     const totalNameRankingIndexes = eligibleTotalRanking
       .map((item, index) => sameCanonicalPlayerName(item.name, exact.name) ? index : -1)
       .filter((index) => index >= 0);
-    const totalRankingFallbackIndex = totalRankingIndex >= 0
+    const totalRankingFallbackIndex = useHistory
+      ? eligibleTotalRanking.findIndex((item) => item.playerKey === exact.playerKey)
+      : totalRankingIndex >= 0
       ? totalRankingIndex
       : (totalTeamRankingIndex >= 0
           ? totalTeamRankingIndex
@@ -3828,23 +4049,29 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
       : null;
     const rankedInTotal = edition === 'total' && totalRankingFallbackIndex >= 0;
     const playerRadRow = rankedInTotal ? eligibleTotalRanking[totalRankingFallbackIndex] : categoryPlayerRadRow;
-    const validatedResults = await filterItemsByEdition(
-      await buildAllValidatedCrucesForPlayerQuery(category),
-      edition,
-      category
-    );
-    const liveDetail = buildPlayerMatchesFromValidatedResults(validatedResults, {
-      id: exact.id || playerRadRow?.id || null,
-      name: exact.name || playerRadRow?.name || ''
-    });
-    const storedDetail = (liveDetail.matches.length || liveDetail.pairMatches.length)
-      ? null
-      : await getJugadorResultadoMatches(category, {
-          id: exact.id || playerRadRow?.id || null,
-          name: exact.name || playerRadRow?.name || '',
-          names: [exact.name, playerRadRow?.name].filter(Boolean)
-        }, edition);
-    const rawDetail = storedDetail || liveDetail;
+    let rawDetail;
+    if (useHistory) {
+      const own = events.filter((item) => item.playerKey === exact.playerKey);
+      rawDetail = {
+        matches: own.filter((item) => item.modality === 'individual'),
+        pairMatches: own.filter((item) => item.modality === 'pareja')
+      };
+    } else {
+      const validatedResults = await filterItemsByEdition(
+        await buildAllValidatedCrucesForPlayerQuery(category), edition, category
+      );
+      const liveDetail = buildPlayerMatchesFromValidatedResults(validatedResults, {
+        id: exact.id || playerRadRow?.id || null,
+        name: exact.name || playerRadRow?.name || ''
+      });
+      rawDetail = (liveDetail.matches.length || liveDetail.pairMatches.length)
+        ? liveDetail
+        : await getJugadorResultadoMatches(category, {
+            id: exact.id || playerRadRow?.id || null,
+            name: exact.name || playerRadRow?.name || '',
+            names: [exact.name, playerRadRow?.name].filter(Boolean)
+          }, edition);
+    }
     const [matches, pairMatches] = await Promise.all([
       normalizePlayerMatchTeamNames(rawDetail.matches, category),
       normalizePlayerMatchTeamNames(rawDetail.pairMatches, category)
@@ -4183,8 +4410,16 @@ function buildRadRankingFromResults(results = [], options = {}) {
   return buildRadRankingFromPlayerRows(buildPlayerRowsFromResults(results, options));
 }
 
-function buildConsultaPlayerIdentities(rows = []) {
+const CONSULTA_VERIFIED_ALIASES = new Map([
+  ['segunda:thewest:SERGIO PEREIRA', 'SERGIO PEREYRA'],
+  ['segunda:legendarios:SERGIO PEREIRA', 'SERGIO PEREYRA'],
+  ['tercera:duckhunter:GUILLERMO ORTEGA', 'GUILLERMO ANTONIO ORTEGA'],
+  ['tercera:academiadepool:CRISTIAN GEORGIOVITCH', 'CRISTIAN GEORGIOVICH']
+]);
+
+function buildConsultaPlayerIdentities(rows = [], category = '') {
   const nameById = new Map();
+  const displayById = new Map();
   const idsByCanonicalName = new Map();
   const idsByTeamAndName = new Map();
   for (const row of rows) {
@@ -4192,6 +4427,7 @@ function buildConsultaPlayerIdentities(rows = []) {
     const playerId = Number(row.id || 0);
     if (!canonicalName || !playerId) continue;
     nameById.set(playerId, canonicalName);
+    displayById.set(playerId, String(row.nombre).trim());
     if (!idsByCanonicalName.has(canonicalName)) idsByCanonicalName.set(canonicalName, new Set());
     idsByCanonicalName.get(canonicalName).add(playerId);
     for (const team of new Set([row.slug_uid, row.slug_base, row.team_name].map(normalizeTeamIdentity).filter(Boolean))) {
@@ -4202,7 +4438,8 @@ function buildConsultaPlayerIdentities(rows = []) {
   }
   return {
     idsByCanonicalName,
-    resolveId(rawId, name, slug) {
+    displayName: (id) => displayById.get(Number(id)) || '',
+    resolveId(rawId, name, slug, { discardConflict = false } = {}) {
       const id = Number(rawId || 0) || null;
       const canonicalName = canonicalTeamPlayerNameKey(name);
       const registeredName = nameById.get(id);
@@ -4211,9 +4448,11 @@ function buildConsultaPlayerIdentities(rows = []) {
       // Editar el nombre de un slot puede dejar el ID del jugador anterior.
       // Solo se reasigna con un nombre de ficha único en el equipo de ese partido.
       const team = normalizeTeamIdentity(slug);
-      const candidates = idsByTeamAndName.get(`${team}::${canonicalName}`);
+      const exact = idsByTeamAndName.get(`${team}::${canonicalName}`);
+      const alias = CONSULTA_VERIFIED_ALIASES.get(`${category}:${team}:${canonicalName}`);
+      const candidates = exact || (alias ? idsByTeamAndName.get(`${team}::${alias}`) : null);
       if (team && candidates?.size === 1) return candidates.values().next().value;
-      return id;
+      return discardConflict ? null : id;
     }
   };
 }
@@ -4235,7 +4474,7 @@ async function getConsultaPlayerIdentities(category = '') {
       AND TRIM(COALESCE(j.nombre, '')) <> ''
     `,
     [division]
-  ).then(({ rows }) => buildConsultaPlayerIdentities(rows)).catch((err) => {
+  ).then(({ rows }) => buildConsultaPlayerIdentities(rows, division)).catch((err) => {
     if (consultaIdentityCache.get(division)?.value === value) consultaIdentityCache.delete(division);
     console.warn('No se pudieron resolver las identidades del historial', err?.code || err?.message);
     return buildConsultaPlayerIdentities();
@@ -4490,6 +4729,10 @@ async function buildRadRankingForCategory(category = '', edition = CURRENT_EDITI
   }
 
   const value = (async () => {
+    if (usesConsultaHistory(division)) {
+      const events = consultaEventsForEdition(await getConsultaHistory(division), normalizedEdition);
+      return buildRadRankingFromPlayerRows(aggregateConsultaEvents(events));
+    }
     try {
       const results = await filterItemsByEdition(
         await buildAllValidatedCrucesForPlayerQuery(division),
@@ -5188,6 +5431,35 @@ function teamInfoMatchesSide(teamInfo = {}, sideSlug = '', sideName = '') {
   ));
 }
 
+function buildConsultaTeamPlayers(events, team, categoryRanking, registered = []) {
+  const teamEvents = events.filter((row) => teamInfoMatchesSide(team, row.teamSlug, row.teamName));
+  const teamSlug = team.slug_uid || team.slug_base;
+  const teamName = team.display_name;
+  const context = buildRadContextFromRows(categoryRanking);
+  const players = new Map(aggregateConsultaEvents(teamEvents).map((row) => [
+    row.playerKey,
+    applyRadToPlayerRow({ ...row, teamSlug, teamName }, context)
+  ]));
+  const zero = (id, name, playerKey) => ({
+    id, name, playerKey, teamSlug, teamName, played: 0, wins: 0, losses: 0, draws: 0,
+    triangulosFavor: 0, triangulosContra: 0, diff: 0, effectiveness: 0
+  });
+  for (const row of registered) {
+    const key = consultaPlayerKey(row.id, row.name, teamSlug);
+    if (!players.has(key)) players.set(key, { ...zero(row.id, row.name, key), rad: 0, radPenalty: 0 });
+  }
+  const pairPlayers = new Map(aggregateConsultaEvents(teamEvents, 'pareja').map((row) => [
+    row.playerKey, { ...row, teamSlug, teamName }
+  ]));
+  for (const [key, row] of players) {
+    if (!pairPlayers.has(key)) pairPlayers.set(key, zero(row.id, row.name, key));
+  }
+  return {
+    players: [...players.values()].sort(sortPlayerRadRows),
+    pairPlayers: [...pairPlayers.values()].sort(sortPlayerStatsRows)
+  };
+}
+
 function sortPlayerStatsRows(a, b) {
   const aPlayed = Number(a.played || 0);
   const bPlayed = Number(b.played || 0);
@@ -5274,6 +5546,25 @@ router.get('/team-query', requireAdminForPrivateCategory, async (req, res) => {
     }
 
     const includeHistoricRoster = Number(edition) !== activeEdition;
+    if (usesConsultaHistory(category)) {
+      const [registered, history, { ranking, radContext }] = await Promise.all([
+        getRegisteredPlayersForTeam(exactTeam.id, { includeInactive: includeHistoricRoster }),
+        getConsultaHistory(category),
+        buildRadRankingForCategory(category, edition)
+      ]);
+      const { players, pairPlayers } = buildConsultaTeamPlayers(
+        consultaEventsForEdition(history, edition), exactTeam, ranking, includeHistoricRoster ? [] : registered
+      );
+      return res.json({
+        ok: true, category, q, edition, editionLabel: getEditionLabel(edition), suggestions,
+        team: { id: exactTeam.id, name: exactTeam.display_name, teamSlug: exactTeam.slug_uid || exactTeam.slug_base, teamBase: exactTeam.slug_base },
+        totalRegisteredPlayers: registered.length,
+        totalTeamPlayers: players.length,
+        totalActivePlayers: players.filter((item) => item.played > 0).length,
+        totalActivePairPlayers: pairPlayers.filter((item) => item.played > 0).length,
+        radContext, players, pairPlayers
+      });
+    }
     const [registeredPlayers, rankingData, pairStats] = await Promise.all([
       getRegisteredPlayersForTeam(exactTeam.id, { includeInactive: includeHistoricRoster }),
       buildRadRankingForCategory(category, edition),
@@ -5431,6 +5722,12 @@ module.exports.getTournamentRanking = async function (category) {
   return sortPlayerRankingRows(buildRadRankingFromPlayerRows(eligible).ranking, 'rad', 'desc');
 };
 module.exports.__test = {
+  buildConsultaCalendar,
+  buildConsultaEventHistory,
+  consultaEventsForEdition,
+  aggregateConsultaEvents,
+  buildConsultaTeamPlayers,
+  consultaPlayerSuggestions,
   buildConsultaPlayerIdentities,
   normalizeConsultaPlanilla,
   buildPlayerMatchesFromValidatedResults,
