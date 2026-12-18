@@ -20,8 +20,6 @@
   const $radInfo = document.getElementById('btnRadInfo');
   const $radModal = document.getElementById('radModal');
   const $radClose = document.getElementById('btnRadClose');
-  const $radFormulaStandard = document.getElementById('radFormulaStandard');
-  const $radFormulaParticipation = document.getElementById('radFormulaParticipation');
   const $playerPhotoModal = document.getElementById('playerPhotoModal');
   const $playerPhotoName = document.getElementById('playerPhotoName');
   const $playerPhotoImage = document.getElementById('playerPhotoImage');
@@ -324,71 +322,15 @@
     return Math.round(toNumber(value) * 10) / 10;
   }
 
-  function buildRadContext(items = []) {
-    const playedValues = items
-      .map((item) => toNumber(item.played))
-      .filter((played) => played > 0);
-
-    const maxPlayed = playedValues.length ? Math.max(...playedValues) : 0;
-    const avgPlayed = playedValues.length
-      ? playedValues.reduce((acc, played) => acc + played, 0) / playedValues.length
-      : 0;
-    const spread = maxPlayed > 0 ? (maxPlayed - avgPlayed) / maxPlayed : 0;
-    const force = 1 + spread;
-
-    return { maxPlayed, avgPlayed, spread, force };
-  }
-
-  function calculateRad(item, context) {
-    if (item && item.rad !== undefined) {
-      return {
-        ...item,
-        effectiveness: round1(item.effectiveness),
-        rad: round1(item.rad),
-        radPenalty: round1(item.radPenalty || 1),
-      };
-    }
-    const played = toNumber(item?.played);
-    const wins = toNumber(item?.wins);
-    const effectiveness = played > 0 ? (wins / played) * 100 : 0;
-    const maxPlayed = toNumber(context?.maxPlayed);
-    if (context?.formula === 'effectiveness_participation_harmonic') {
-      const ratio = effectiveness / 100;
-      const participation = maxPlayed > 0 ? played / maxPlayed : 0;
-      const total = ratio + participation;
-      return { ...item, effectiveness: round1(effectiveness), rad: total > 0 ? round1(200 * ratio * participation / total) : 0 };
-    }
-    const force = toNumber(context?.force) || 1;
-    const penalty = maxPlayed > 0 && played > 0
-      ? 1 + ((maxPlayed - played) / maxPlayed) * force
-      : 1;
-    const rad = penalty > 0 ? effectiveness / penalty : 0;
-
-    return {
-      ...item,
-      effectiveness: round1(effectiveness),
-      rad: round1(rad),
-      radPenalty: round1(penalty),
-    };
-  }
-
-  function sortPlayersByRad(items = [], context = null) {
-    const radContext = context || buildRadContext(items);
-    return items
-      .map((item) => calculateRad(item, radContext))
-      .sort((a, b) =>
-        toNumber(b.rad) - toNumber(a.rad) ||
-        toNumber(b.diff) - toNumber(a.diff) ||
-        toNumber(b.triangulosFavor) - toNumber(a.triangulosFavor) ||
-        toNumber(b.wins) - toNumber(a.wins)
-      );
+  function calculateRad(played, wins, maxPlayed) {
+    if (played <= 0 || maxPlayed <= 0) return 0;
+    const effectiveness = wins / played;
+    const participation = played / maxPlayed;
+    return round1(200 * effectiveness * participation / (effectiveness + participation));
   }
 
   function openRadModal() {
     if (!$radModal) return;
-    const participation = $category?.value === 'tercera';
-    if ($radFormulaStandard) $radFormulaStandard.hidden = participation;
-    if ($radFormulaParticipation) $radFormulaParticipation.hidden = !participation;
     $radModal.hidden = false;
     document.body.classList.add('modal-open');
   }
@@ -546,15 +488,7 @@
         ? Number(data.rad || 0)
         : player?.rad !== undefined && player?.rad !== null
           ? Number(player.rad || 0)
-          : calculateRad({
-              played,
-              wins: ganados,
-              losses: perdidos,
-              triangulosFavor: triangulosFavorTotal,
-              triangulosContra: triangulosContraTotal,
-              diff: triangulosFavorTotal - triangulosContraTotal,
-              effectiveness: efectividad
-            }, data?.radContext || null).rad;
+          : calculateRad(played, ganados, toNumber(data?.radContext?.maxPlayed));
 
     $summary.hidden = false;
     $summary.innerHTML = `

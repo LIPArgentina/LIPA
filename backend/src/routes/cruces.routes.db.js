@@ -4027,7 +4027,7 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
     ) || null;
     const promoted = await getPromotedPlayerKeys(category);
     const eligibleTotalRows = excludePromotedPlayers(totalCategoryRanking, promoted);
-    const { ranking: eligibleTotalRanking, radContext: eligibleTotalContext } = buildConsultasRadRanking(category, eligibleTotalRows);
+    const { ranking: eligibleTotalRanking, radContext: eligibleTotalContext } = buildConsultasRadRanking(eligibleTotalRows);
     const totalRankingIndex = eligibleTotalRanking.findIndex((item) =>
       Number(item.id || 0) && Number(item.id) === Number(exact.id)
     );
@@ -4390,30 +4390,20 @@ function applyParticipationRadToPlayerRow(item = {}, context = null) {
   };
 }
 
-function buildParticipationRadRankingFromPlayerRows(baseRows = []) {
-  const activeRows = baseRows.filter((item) => radNumber(item.played) > 0);
-  const rawContext = buildRadContextFromRows(activeRows);
+function maxPlayedForRad(rows) {
+  return rows.reduce((max, item) => Math.max(max, radNumber(item.played)), 0);
+}
+
+function buildConsultasRadRanking(baseRows = []) {
+  const radContext = {
+    formula: 'effectiveness_participation_harmonic',
+    maxPlayed: maxPlayedForRad(baseRows)
+  };
   const ranking = baseRows
-    .map((item) => applyParticipationRadToPlayerRow(item, rawContext))
+    .map((item) => applyParticipationRadToPlayerRow(item, radContext))
     .sort(sortPlayerRadRows);
 
-  return {
-    ranking,
-    radContext: {
-      formula: 'effectiveness_participation_harmonic',
-      maxPlayed: radRound1(rawContext.maxPlayed)
-    }
-  };
-}
-
-function buildConsultasRadRanking(category, rows) {
-  return category === 'tercera'
-    ? buildParticipationRadRankingFromPlayerRows(rows)
-    : buildRadRankingFromPlayerRows(rows);
-}
-
-function buildRadRankingFromResults(results = [], options = {}) {
-  return buildRadRankingFromPlayerRows(buildPlayerRowsFromResults(results, options));
+  return { ranking, radContext };
 }
 
 const CONSULTA_VERIFIED_ALIASES = new Map([
@@ -4720,11 +4710,6 @@ async function buildPlayerRowsFromJugadorResultados(category = '', edition = CUR
   }));
 }
 
-async function buildRadRankingFromJugadorResultados(category = '', edition = CURRENT_EDITION) {
-  const baseRows = await buildPlayerRowsFromJugadorResultados(category, edition);
-  return buildRadRankingFromPlayerRows(baseRows);
-}
-
 async function buildRadRankingForCategory(category = '', edition = CURRENT_EDITION) {
   const division = String(category || '').trim().toLowerCase();
   const normalizedEdition = normalizeEdition(edition, { allowTotal: true, defaultEdition: CURRENT_EDITION });
@@ -4738,7 +4723,7 @@ async function buildRadRankingForCategory(category = '', edition = CURRENT_EDITI
   const value = (async () => {
     if (usesConsultaHistory(division)) {
       const events = consultaEventsForEdition(await getConsultaHistory(division), normalizedEdition);
-      return buildConsultasRadRanking(division, aggregateConsultaEvents(events));
+      return buildConsultasRadRanking(aggregateConsultaEvents(events));
     }
     try {
       const results = await filterItemsByEdition(
@@ -4752,18 +4737,16 @@ async function buildRadRankingForCategory(category = '', edition = CURRENT_EDITI
       // que la consulta individual y la consulta por equipo armen mitades
       // distintas de la misma ficha.
       const { idsByCanonicalName: registeredIdsByCanonicalName } = await getConsultaPlayerIdentities(division);
-      const rankingData = buildRadRankingFromResults(results, {
+      const rows = buildPlayerRowsFromResults(results, {
         mergeHistoricalIdentities: true,
         registeredIdsByCanonicalName
       });
-      if (Array.isArray(rankingData.ranking) && rankingData.ranking.length > 0) {
-        return rankingData;
-      }
+      if (rows.length) return buildConsultasRadRanking(rows);
     } catch (err) {
       console.warn('Falling back to jugador_resultados for player ranking', err?.code || err?.message || err);
     }
 
-    return buildRadRankingFromJugadorResultados(division, normalizedEdition);
+    return buildConsultasRadRanking(await buildPlayerRowsFromJugadorResultados(division, normalizedEdition));
   })();
 
   radRankingCache.set(cacheKey, {
@@ -5044,7 +5027,6 @@ router.get('/player-ranking', requireAdminForPrivateCategory, async (req, res) =
     const sort = PLAYER_RANKING_SORT_FIELDS[String(req.query.sort || '').toLowerCase()] || 'rad';
     const order = String(req.query.order || '').toLowerCase() === 'asc' ? 'asc' : 'desc';
     const currentCategoryOnly = ['1', 'true', 'yes', 'si'].includes(String(req.query.currentCategoryOnly || '').trim().toLowerCase());
-    const requestedRadFormula = String(req.query.radFormula || '').trim().toLowerCase();
 
     if (!category) {
       return res.status(400).json({ ok: false, error: 'Seleccioná una categoría.' });
@@ -5060,21 +5042,14 @@ router.get('/player-ranking', requireAdminForPrivateCategory, async (req, res) =
       const promoted = await getPromotedPlayerKeys(category);
       const eligibleRows = excludePromotedPlayers(fullRanking, promoted);
       promotedPlayersExcluded = fullRanking.length - eligibleRows.length;
-      ({ ranking: fullRanking, radContext } = buildConsultasRadRanking(category, eligibleRows));
+      ({ ranking: fullRanking, radContext } = buildConsultasRadRanking(eligibleRows));
     }
 
     if (currentCategoryOnly) {
       const activePlayerKeys = await getActivePlayerKeysByCategory(category);
       const eligibleRows = filterRankingByPlayerKeys(fullRanking, activePlayerKeys);
       totalRegisteredPlayers = activePlayerKeys.ids.size;
-      ({ ranking: fullRanking, radContext } = buildConsultasRadRanking(category, eligibleRows));
-    }
-
-    const useParticipationRad = category === 'primera'
-      && currentCategoryOnly
-      && ['participation', 'participacion'].includes(requestedRadFormula);
-    if (useParticipationRad) {
-      ({ ranking: fullRanking, radContext } = buildParticipationRadRankingFromPlayerRows(fullRanking));
+      ({ ranking: fullRanking, radContext } = buildConsultasRadRanking(eligibleRows));
     }
 
     const totalActivePlayers = fullRanking.filter((item) => Number(item.played || 0) > 0).length;
@@ -5111,7 +5086,7 @@ router.get('/player-ranking', requireAdminForPrivateCategory, async (req, res) =
       sort,
       order,
       currentCategoryOnly,
-      radFormula: radContext.formula === 'effectiveness_participation_harmonic' ? 'participation' : 'standard',
+      radFormula: 'participation',
       total: ranking.length,
       totalRegisteredPlayers,
       totalActivePlayers,
@@ -5442,13 +5417,10 @@ function buildConsultaTeamPlayers(events, team, categoryRanking, registered = []
   const teamEvents = events.filter((row) => teamInfoMatchesSide(team, row.teamSlug, row.teamName));
   const teamSlug = team.slug_uid || team.slug_base;
   const teamName = team.display_name;
-  const context = buildRadContextFromRows(categoryRanking);
-  const applyRankingRad = radContext?.formula === 'effectiveness_participation_harmonic'
-    ? applyParticipationRadToPlayerRow
-    : applyRadToPlayerRow;
+  const context = radContext || { maxPlayed: maxPlayedForRad(categoryRanking) };
   const players = new Map(aggregateConsultaEvents(teamEvents).map((row) => [
     row.playerKey,
-    applyRankingRad({ ...row, teamSlug, teamName }, context)
+    applyParticipationRadToPlayerRow({ ...row, teamSlug, teamName }, context)
   ]));
   const zero = (id, name, playerKey) => ({
     id, name, playerKey, teamSlug, teamName, played: 0, wins: 0, losses: 0, draws: 0,
