@@ -830,21 +830,6 @@ function setupBannerPopupLinks() {
   });
 }
 
-function setupFinalEspecialNotice() {
-  if (new URLSearchParams(location.search).get("ver") === "en-vivo") return;
-  const modal = document.getElementById("finalEspecialModal");
-  const closeButton = document.getElementById("closeFinalEspecial");
-  const flyer = modal?.querySelector(".final-especial__flyer");
-  if (!flyer || !closeButton) return;
-
-  closeButton.addEventListener("click", () => modal.close());
-  modal.addEventListener("click", (event) => {
-    if (event.target === modal) modal.close();
-  });
-  flyer.src = flyer.dataset.src;
-  modal.showModal();
-}
-
 document.addEventListener("DOMContentLoaded", () => {
   ensureManageTeamButton();
   ensureConsultasButton();
@@ -860,5 +845,4 @@ document.addEventListener("DOMContentLoaded", () => {
   setupAscensosLipaModal();
   setupFlyerImageZoom();
   setupBannerPopupLinks();
-  setupFinalEspecialNotice();
 });
