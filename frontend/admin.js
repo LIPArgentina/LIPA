@@ -18,9 +18,6 @@
       ['btnPictures', 'pictures/pictures_admin.html'],
       ['btnCargaManualTorneo', 'torneos/carga_manual_torneo.html'],
       ['btnVideosAdmin', 'videos/videos_admin.html'],
-      ['btnInscripcionesVerano', 'verano/inscripciones.html'],
-      ['btnVerano', 'verano/grilla.html'],
-      ['btnPartidosVerano', 'verano/grilla.html?partidos=1'],
     ].forEach(([id, fallback]) => {
       const btn = document.getElementById(id);
       if (btn) btn.href = withMode(btn.getAttribute('href') || fallback);
