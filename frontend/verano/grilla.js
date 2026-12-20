@@ -6,12 +6,12 @@
   const dialog=$('#sheetDialog');
   let frame,origin,noticeTimer,requestVersion=0;
 
-  function openSheet(match){
+  function openSheet(match,side=0){
     if(!state || dialog.open || savingTable)return;
     requestVersion++;
     $('#notice').hidden=true;
     origin={
-      id:match?.id,
+      id:match?.id,side,
       x:window.scrollX,y:window.scrollY,
       boards:[...document.querySelectorAll('.board-scroll')].map(el=>[el,el.scrollLeft,el.scrollTop])
     };
@@ -48,7 +48,7 @@
       clearTimeout(noticeTimer);
       noticeTimer=setTimeout(()=>{notice.hidden=true;},3500);
     }
-    const button=origin.id ? $('[data-match-id="'+origin.id+'"] .sheet-button') : $('#openMatches');
+    const button=origin.id ? $('[data-match-id="'+origin.id+'"] [data-side="'+origin.side+'"]') : $('#openMatches');
     button?.focus({preventScroll:true});
     for(const [el,x,y] of origin.boards)el.scrollTo(x,y);
     window.scrollTo(origin.x,origin.y);
@@ -62,45 +62,22 @@
   function photo(){
     const img=new Image();img.alt='';img.src=$('.brand img').src;return img;
   }
-  const tables=$('#tables');
   let savingTable=false;
-  tables.oncancel=e=>{if(savingTable)e.preventDefault();};
-  function tableControl(match){
-    const assigned=data.mesas?.[match.id]||[];
-    const button=document.createElement('button');
-    button.type='button';
-    button.className='match-table';
-    const codes=assigned.filter(Boolean).map(t=>t.mesa+(t.piso==='arriba'?'↑':'↓'));
-    button.textContent=codes.length?codes.join(' · ')+' ▾':'Mesas ▾';
-    button.title='Mesas por individual · ↑ Arriba · ↓ Abajo';
-    button.setAttribute('aria-haspopup','dialog');
-    button.setAttribute('aria-label','Mesas de '+match.label);
-    button.onclick=()=>{
-      showTables(match);
-      tables.showModal();
-      tables.onclose=()=>$('[data-match-id="'+match.id+'"] .match-table')?.focus({preventScroll:true});
-    };
-    return button;
-  }
-  function showTables(match){
-    const names=[match.a,match.b].map(id=>data.teams.find(t=>t.id===id).nombre);
-    $('#tableTeams').textContent=match.label+' · '+names.join(' vs. ');
-    $('#tableFields').replaceChildren();
-    for(let slot=0;slot<3;slot++){
-      const row=document.createElement('label');
-      row.append('Individual '+(slot+1),tableSelect(match,slot));
-      $('#tableFields').append(row);
-    }
-    $('#tableStatus').textContent=data.actor==='admin'?'Cada cambio se guarda automáticamente.':'Asignaciones de la Comisión.';
-  }
   function tableSelect(match,slot){
     const current=data.mesas?.[match.id]?.[slot];
     const code=t=>t?t.piso+'-'+t.mesa:'';
-    const label=t=>'Mesa '+t.mesa+' · '+t.piso;
+    const label=t=>t.mesa+' '+(t.piso==='arriba'?'↑':'↓');
     const select=document.createElement('select');
     select.className='match-table';
     select.setAttribute('aria-label','Mesa del individual '+(slot+1)+' de '+match.label);
-    select.add(new Option(current?'Liberar mesa':'Elegir mesa',''));
+    select.title=select.getAttribute('aria-label')+(current?' · Mesa '+current.mesa+' '+current.piso:'');
+    select.add(new Option(current?'Liberar':'Mesa '+(slot+1),''));
+    if(current)select.classList.add('assigned');
+    if(!match.a || !match.b || match.winner || match.bye || data.actor!=='admin'){
+      if(current)select.add(new Option(label(current),code(current),true,true));
+      select.disabled=true;
+      return select;
+    }
     const occupied=new Set(Object.values(data.mesas||{}).flat().filter(Boolean).map(code));
     for(const [piso,numbers] of Object.entries(LipaMesas.pisos)){
       const group=document.createElement('optgroup');
@@ -113,13 +90,13 @@
       if(group.children.length)select.append(group);
     }
     select.value=code(current);
-    select.disabled=data.actor!=='admin';
+    select.disabled=savingTable;
     select.onchange=async()=>{
       const [piso,n]=select.value.split('-');
       savingTable=true;
       requestVersion++;
-      $('#tableStatus').textContent='Guardando…';
-      document.querySelectorAll('#tables select,#tables button').forEach(el=>el.disabled=true);
+      $('#status').textContent='Guardando mesa…';
+      document.querySelectorAll('select.match-table').forEach(el=>el.disabled=true);
       let error;
       try{
         data=await veranoApi({type:'mesa',slot,id:match.id,sides:[match.a,match.b],
@@ -127,17 +104,17 @@
       }catch(e){
         error=e.message;
         try{data=await veranoApi();}catch{error+=' No se pudo actualizar la grilla.';}
-      }finally{savingTable=false;$('#tables button').disabled=false;}
+      }finally{savingTable=false;}
       render();
       const next=state.matches.find(m=>m.id===match.id);
       if(!next || next.winner || next.a!==match.a || next.b!==match.b){
-        tables.close();
+
         $('#status').textContent='Cambió el cruce. Revisá la grilla.';
         return;
       }
-      showTables(next);
-      $('#tableStatus').textContent=error || ('Individual '+(slot+1)+(n?' · Mesa asignada.':' · Mesa liberada.'));
-      $('#tableFields').querySelectorAll('select')[slot].focus({preventScroll:true});
+
+      $('#status').textContent=error || ('Individual '+(slot+1)+(n?' · Mesa asignada.':' · Mesa liberada.'));
+      document.querySelectorAll('[data-match-id="'+match.id+'"] select.match-table')[slot]?.focus({preventScroll:true});
     };
     return select;
   }
@@ -148,10 +125,11 @@
     node.dataset.matchId=match.id;
     node.style.cssText='left:'+pos.x+'px;top:'+pos.y+'px;width:'+pos.width+'px';
     const label=document.createElement('p');label.className='match-label';label.textContent=match.label;node.append(label);
+    const playable=match.a && match.b && !match.bye;
     const slot=i=>{
       const team=teams.get(i?match.b:match.a);
       const source=match.sources[i];
-      const row=document.createElement('div');
+      const row=document.createElement(playable?'button':'div');
       row.className='player'+(!team?' placeholder':match.winner===team.id?' winner':'');
       const position=document.createElement('span');position.className='position';
       position.textContent=source.code || team?.position || '—';
@@ -163,23 +141,22 @@
       const mark=team && match.winner===team.id && tied ? (match.penalties?' P':' T') : '';
       points.textContent=(match.score[i]??'—')+mark;
       if(tied)points.title='Triángulos '+match.totals.join('–')+(match.penalties?' · Definido por penales':'');
+      if(playable){
+        const draft=data.sheets[match.id] && !match.winner;
+        const action=match.winner || data.actor!=='admin'?'Ver planilla':draft?'Continuar planilla':'Abrir planilla';
+        row.type='button';
+        row.dataset.side=i;
+        row.title=action;
+        if(draft)row.classList.add('saved');
+        row.setAttribute('aria-haspopup','dialog');
+        row.setAttribute('aria-label',team.nombre+' · '+points.textContent+' · '+action+' · '+match.label);
+        row.onclick=()=>openSheet(match,i);
+      }
       row.append(position,photo(),name,points);
       return row;
     };
     const center=document.createElement('div');center.className='match-call';
-    if(match.a && match.b){
-      const button=document.createElement('button');
-      const draft=data.sheets[match.id] && !match.winner;
-      button.type='button';
-      button.className='sheet-button'+(match.winner?' closed':draft?' saved':'');
-      button.textContent=match.winner || data.actor!=='admin'?'Ver planilla':draft?'Continuar planilla':'Abrir planilla';
-      button.setAttribute('aria-haspopup','dialog');
-      button.setAttribute('aria-label',button.textContent+' · '+teams.get(match.a).nombre+' vs. '+teams.get(match.b).nombre);
-      button.disabled=savingTable;
-      button.onclick=()=>openSheet(match);
-      if(!match.winner)center.append(tableControl(match));
-      center.append(button);
-    }else center.textContent=match.bye?(match.winner?'Pasa sin jugar':'Sin partido'):'Por definir';
+    for(let i=0;i<3;i++)center.append(tableSelect(match,i));
     node.append(slot(0),center,slot(1));
     board.append(node);return node;
   }
@@ -349,7 +326,7 @@
   }
 
   async function load(action){
-    if(loading || dialog.open || tables.open || savingTable)return;
+    if(loading || dialog.open || savingTable)return;
     const version=++requestVersion;
     loading=true;
     try{

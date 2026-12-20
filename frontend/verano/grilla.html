@@ -9,19 +9,13 @@
     .group-heading,#finalSection{scroll-margin-top:155px}
     .points{font-size:13px;font-weight:800;color:#ffe191;text-align:center}
     #openMatches{border:1px solid #74612b;border-radius:8px;background:#11141b;color:#f4d77b;padding:9px 12px;font-size:11px;font-weight:800}
-    .match-call .sheet-button{height:25px;padding:0 14px;font-size:11px;font-weight:800;line-height:1;border-radius:5px;color:#17140b;background:#ffcd48;border:1px solid #e2b43f}
-    .match-call:has(.match-table) .sheet-button{padding:0 4px;font-size:10px;flex:none}
-    .match-call .match-table{font-size:10px;min-width:0;padding:0 5px;height:25px;color:#ffe191;background:#10151b;border:1px solid #756333;border-radius:5px}
-    #tables{width:min(360px,94vw);box-sizing:border-box;padding:18px;background:#10151b;color:#fff5d8;border:1px solid #95783c;border-radius:12px}
-    #tables::backdrop{background:#030508b8}
-    #tables h2{margin:0;color:#ffcd48;font-size:19px}
-    #tables p{font-size:13px;overflow-wrap:anywhere}
-    #tables label{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:10px 0;font-size:13px}
-    #tables select{width:58%;height:38px;background:#1b2028;color:#ffe191;border:1px solid #756333;border-radius:6px;padding:0 6px}
-    #tables button{width:100%;background:#ffcd48;color:#17140b;border:0;border-radius:6px;font-weight:bold;height:36px}
-    .match-call .sheet-button.saved{background:#17452e;border-color:#559c71;color:#ecfff0}
-    .match-call .sheet-button.closed{background:#211e12;border-color:#776337;color:#ffdd73}
-    .match-call .sheet-button:hover,#openMatches:hover{filter:brightness(1.15)}
+    button.player{width:100%;text-align:left;color:inherit;font:inherit}
+    button.player.saved{border-color:#559c71}
+    button.player:hover,button.player:focus-visible{border-color:#ffcd48;filter:brightness(1.2)}
+    .match-call select.match-table{flex:1;width:0;padding:0 2px;font-size:11px;font-weight:700;cursor:pointer}
+    .match-call select.match-table:disabled{cursor:default;opacity:.65}
+    .match-call select.assigned{background:#17452e;color:#ecfff0;border-color:#559c71;opacity:1}
+    #openMatches:hover{filter:brightness(1.15)}
     html:has(#sheetDialog[open]){overflow:hidden}
     #sheetDialog{width:min(1000px,96vw);height:min(var(--sheet-height,740px),96dvh);max-width:none;max-height:none;padding:0;overflow:hidden;color:#fff5d8;background:#0f0f10;border:1px solid #9e823b;box-shadow:0 18px 60px #000a}
     #sheetDialog[open]{display:flex;flex-direction:column}
@@ -66,13 +60,6 @@
       <section id="finalSection" class="bracket-section"><div class="section-heading"><div><small>FASE DEFINITIVA · SIN SEGUNDA OPORTUNIDAD</small><h2>Eliminación directa</h2></div><span class="badge" id="finalCount"></span></div><div class="board-scroll"><div id="finalFrame" class="board-frame"><div id="finalBoard" class="board"></div></div></div></section>
     </div>
   </main>
-  <dialog id="tables" aria-labelledby="tablesHeading">
-    <h2 id="tablesHeading">Mesas del cruce</h2>
-    <p id="tableTeams"></p>
-    <div id="tableFields"></div>
-    <p id="tableStatus" role="status"></p>
-    <form method="dialog"><button>Cerrar</button></form>
-  </dialog>
   <dialog id="sheetDialog" aria-labelledby="sheetTitle">
     <div class="sheet-head">
       <img src="../logo_liga.png" alt="LIPA">
@@ -87,5 +74,5 @@
   <script src="./reglas.js?v=5-verano-2"></script>
   <script src="./api.js?v=5-verano-1"></script>
   <script src="../torneos/mesas.js?v=1"></script>
-  <script src="./grilla.js?v=5-verano-4"></script>
+  <script src="./grilla.js?v=5-verano-5"></script>
 </body></html>
