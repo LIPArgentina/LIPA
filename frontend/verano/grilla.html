@@ -28,6 +28,22 @@
     #sheetFrame{display:block;flex:1;width:100%;min-height:0;border:0;background:#0f0f10}
     #notice{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#113522;border:1px solid #459367;color:#effff3;font-size:14px;padding:12px 16px;z-index:120;max-width:94vw;width:max-content;border-radius:9px;pointer-events:none}
     @media(max-width:760px){#sheetDialog{height:100dvh;width:100%;margin:0;border:0;border-radius:0}.sheet-head{gap:8px;padding:6px 10px}#sheetTitle{font-size:16px}}
+    .view-controls{flex-wrap:wrap}
+    .match-call select.match-table{font:700 10px Arial,sans-serif;padding:0}
+    #finalBoard select.match-table{font-size:9px}
+    .elapsed{text-align:center;font:700 11px/15px Arial,sans-serif;color:#88e6b3;font-variant-numeric:tabular-nums}
+    .elapsed.done{color:#e8cf87}
+    .match .found,.match-call select.found{outline:3px solid #ffda48;outline-offset:1px;box-shadow:0 0 14px #ffcb4277}
+    #finder{width:min(420px,94vw);padding:18px;color:#fff5d8;background:#11151b;border:1px solid #95783c;border-radius:12px}
+    #finder::backdrop{background:#030508b8}
+    #finder h2{font-size:18px;color:#ffda68;margin:4px 0 16px}
+    #finder input,#finder button{color:inherit;background:#1b212a;border:1px solid #685932;border-radius:6px;padding:10px}
+    #finder input{width:100%;font-size:16px}
+    #finder form{float:right}
+    #results{max-height:48dvh;overflow:auto;margin-top:10px;font-size:13px}
+    #results button{display:block;width:100%;text-align:left;margin:4px 0}
+    #results button:hover{border-color:#ffda68}
+    #results small{display:block;color:#e8cf87;margin-top:4px}
     #setup select{border-radius:6px;background:#171a20;color:white;padding:10px;min-width:0;max-width:100%}
     #setup{max-width:850px;margin:auto}#seeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
     #setup label{display:grid;gap:4px;font-size:12px}
@@ -47,7 +63,7 @@
     <nav><a id="registrationLink" href="./inscripciones.html" hidden>Inscripciones</a><span id="groupLinks"></span><a id="finalLink" href="#finalSection" hidden>Eliminación directa</a><button id="openMatches" aria-haspopup="dialog" disabled>Partidos en juego</button></nav>
   </header>
   <main>
-    <div class="toolbar"><div class="view-controls"><button id="viewToggle">VER SIMPLE</button><button id="fitView">AJUSTAR</button><label>Zoom <input id="zoom" type="range" min="35" max="120" value="100"><output id="zoomValue">100%</output></label></div></div>
+    <div class="toolbar"><div class="view-controls"><button id="findPlayer" aria-haspopup="dialog">BUSCAR JUGADOR</button><button id="findTable" aria-haspopup="dialog">BUSCAR MESA</button><button id="viewToggle">VER SIMPLE</button><button id="fitView">AJUSTAR</button><label>Zoom <input id="zoom" type="range" min="35" max="120" value="100"><output id="zoomValue">100%</output></label></div></div>
     <div class="savebar" id="status" role="status">Cargando grilla…</div>
     <form id="setup" hidden>
       <h2>Orden del sorteo</h2>
@@ -60,6 +76,12 @@
       <section id="finalSection" class="bracket-section"><div class="section-heading"><div><small>FASE DEFINITIVA · SIN SEGUNDA OPORTUNIDAD</small><h2>Eliminación directa</h2></div><span class="badge" id="finalCount"></span></div><div class="board-scroll"><div id="finalFrame" class="board-frame"><div id="finalBoard" class="board"></div></div></div></section>
     </div>
   </main>
+  <dialog id="finder" aria-labelledby="findTitle">
+    <form method="dialog"><button aria-label="Cerrar">Cerrar</button></form>
+    <h2 id="findTitle"></h2>
+    <input type="search" id="query" autofocus autocomplete="off" aria-labelledby="findTitle">
+    <div id="results"></div>
+  </dialog>
   <dialog id="sheetDialog" aria-labelledby="sheetTitle">
     <div class="sheet-head">
       <img src="../logo_liga.png" alt="LIPA">
@@ -74,5 +96,5 @@
   <script src="./reglas.js?v=5-verano-2"></script>
   <script src="./api.js?v=5-verano-1"></script>
   <script src="../torneos/mesas.js?v=1"></script>
-  <script src="./grilla.js?v=5-verano-5"></script>
+  <script src="./grilla.js?v=5-verano-6"></script>
 </body></html>

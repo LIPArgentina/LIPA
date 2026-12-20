@@ -50,6 +50,10 @@
       }
       if(assigned.some(Boolean))active[id]={a:match.a,b:match.b,slots:assigned};
       else delete active[id];
+      if(assigned.every(Boolean)){
+        event.startedAt??={};
+        event.startedAt[id]??=new Date().toISOString();
+      }
       event.mesas=active;
       return;
     }
@@ -81,6 +85,7 @@
         event.cleared[entry.id]=entry.sheet.version+1;
         delete event.sheets[entry.id];
       }
+      if(event.startedAt)for(const change of changes)delete event.startedAt[change.id];
       event.sheets[id]=corrected;
       if(event.mesas)event.mesas=mesas.active(event.mesas,rules.bracket(event.teams,event.sheets));
       return;
@@ -102,6 +107,7 @@
       if(event.mesas)delete event.mesas[id];
       sheet.validatedAt=new Date().toISOString();
     }
+    if(type==='save')sheet.savedAt=new Date().toISOString();
     event.sheets[id]=sheet;
   }
 
@@ -110,7 +116,7 @@
     if (!event) return {actor,teams:[],catalog:admin?catalog.map(({id,nombre,players})=>({id,nombre,count:players.length})):[]};
     const sheets=Object.fromEntries(Object.entries(event.sheets).filter(([,s])=>admin || s.final || s.sides.includes(actor)));
     const teams=event.teams.map(t=>({...t,players:admin?(catalog.find(c=>c.id===t.id)?.players||[]):[]}));
-    return {teams,sheets,actor,mesas:Object.fromEntries(Object.entries(event.mesas||{}).map(([id,t])=>[id,slots(t)])),...(admin?{history:event.history||[],cleared:event.cleared||{}}:{})};
+    return {teams,sheets,actor,startedAt:event.startedAt||{},serverTime:Date.now(),mesas:Object.fromEntries(Object.entries(event.mesas||{}).map(([id,t])=>[id,slots(t)])),...(admin?{history:event.history||[],cleared:event.cleared||{}}:{})};
   }
   // Solo cuentan los partidos efectivamente disputados en la versión vigente.
   function playerHistory(event,playerId) {

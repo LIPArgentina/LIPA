@@ -513,3 +513,23 @@ test('Tres individuales independientes, sin duplicar mesas y compatibles con res
   tournament.update(e,catalog,'admin',request());
   assert.equal(read(),undefined);
 });
+
+test('El reloj arranca con tres mesas y conserva inicio y fin al liberar, validar y corregir',()=>{
+  const e=create(),id='de-w0-0';
+  const assign=(slot,release=false)=>tournament.update(e,catalog,'admin',{
+    type:'mesa',id,sides:['1','2'],slot,mesa:release?null:slot+1,piso:release?null:'arriba',
+    previous:release?'arriba-'+(slot+1):''
+  });
+  assign(0);assign(1);
+  assert.equal(e.startedAt?.[id],undefined);
+  assign(2);
+  assert.ok(e.startedAt[id]);
+  const start=e.startedAt[id]='2026-01-01T00:00:00.000Z';
+  assign(1,true);assign(1);
+  tournament.update(e,catalog,'admin',request());
+  const end=e.sheets[id].validatedAt;
+  tournament.update(e,catalog,'admin',correction(e,tied,'2'));
+  const view=tournament.view(e,catalog,'1');
+  assert.equal(view.startedAt[id],start);
+  assert.equal(view.sheets[id].validatedAt,end);
+});

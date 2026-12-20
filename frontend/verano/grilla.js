@@ -38,6 +38,7 @@
     frame=null;
     if(saved){
       data=saved.response;
+      offset=(data.serverTime||Date.now())-Date.now();
       render();
       const result=data.sheets[saved.id].final;
       const label=state.matches.find(m=>m.id===saved.id).label;
@@ -66,12 +67,12 @@
   function tableSelect(match,slot){
     const current=data.mesas?.[match.id]?.[slot];
     const code=t=>t?t.piso+'-'+t.mesa:'';
-    const label=t=>t.mesa+' '+(t.piso==='arriba'?'↑':'↓');
+    const label=t=>t.mesa+' '+t.piso;
     const select=document.createElement('select');
     select.className='match-table';
     select.setAttribute('aria-label','Mesa del individual '+(slot+1)+' de '+match.label);
     select.title=select.getAttribute('aria-label')+(current?' · Mesa '+current.mesa+' '+current.piso:'');
-    select.add(new Option(current?'Liberar':'Mesa '+(slot+1),''));
+    select.add(new Option(current?'Liberar':'—',''));
     if(current)select.classList.add('assigned');
     if(!match.a || !match.b || match.winner || match.bye || data.actor!=='admin'){
       if(current)select.add(new Option(label(current),code(current),true,true));
@@ -105,6 +106,7 @@
         error=e.message;
         try{data=await veranoApi();}catch{error+=' No se pudo actualizar la grilla.';}
       }finally{savingTable=false;}
+      if(!error)offset=(data.serverTime||Date.now())-Date.now();
       render();
       const next=state.matches.find(m=>m.id===match.id);
       if(!next || next.winner || next.a!==match.a || next.b!==match.b){
@@ -158,6 +160,13 @@
     const center=document.createElement('div');center.className='match-call';
     for(let i=0;i<3;i++)center.append(tableSelect(match,i));
     node.append(slot(0),center,slot(1));
+    if(data.startedAt?.[match.id]){
+      const elapsed=document.createElement('div');
+      elapsed.className='elapsed'+(match.winner?' done':'');
+      elapsed.dataset.start=Date.parse(data.startedAt[match.id]);
+      if(match.winner)elapsed.dataset.end=Date.parse(data.sheets[match.id].validatedAt);
+      node.append(elapsed);
+    }
     board.append(node);return node;
   }
 
@@ -255,6 +264,103 @@
   }
   function fit() { if(!dimensions.length)return;fitBoards=innerWidth>=760;zoom=fitBoards?Math.max(.35,Math.min(1.2,($('#mainFrame').parentElement.clientWidth-24)/dimensions[0].width)):.85;applyZoom(); }
 
+  let offset=0;
+  function tick(){
+    const now=Date.now()+offset;
+    for(const el of document.querySelectorAll('.elapsed')){
+      const seconds=Math.max(0,Math.floor(((Number(el.dataset.end)||now)-Number(el.dataset.start))/1000));
+      const time=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
+        .map(n=>String(n).padStart(2,'0')).join(':');
+      el.textContent=(el.dataset.end?'Duración · ':'En juego · ')+time;
+    }
+  }
+  setInterval(tick,1000);
+
+  const finder=$('#finder'),query=$('#query'),results=$('#results');
+  const normalize=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  let searchingPlayers=false,highlight;
+  function mark(){
+    if(!highlight)return;
+    const {id,side,slot,team,table}=highlight;
+    const card=$('[data-match-id="'+id+'"]');
+    if(!card)return;
+    const match=state.matches.find(m=>m.id===id);
+    const location=data.mesas?.[id]?.[slot];
+    const target=team ? ([match.a,match.b][side]===team && card.querySelector('[data-side="'+side+'"]'))
+      : (location && location.piso===table.piso && location.mesa===table.mesa && card.querySelectorAll('select')[slot]);
+    if(target)target.classList.add('found');
+    return target;
+  }
+  function result(title,detail,target){
+    const button=document.createElement('button'),sub=document.createElement('small');
+    sub.textContent=detail;
+    button.append(title,sub);
+    button.disabled=!target;
+    button.onclick=()=>{
+      finder.close();
+      document.querySelectorAll('.found').forEach(el=>el.classList.remove('found'));
+      highlight=target;
+      const el=mark();
+      if(!el)return;
+      el.focus({preventScroll:true});
+      el.scrollIntoView({block:'center',inline:'center'});
+    };
+    results.append(button);
+  }
+  function suggestions(){
+    results.replaceChildren();
+    const term=normalize(query.value);
+    const teams=new Map(data.teams.map(t=>[t.id,t.nombre]));
+    if(searchingPlayers){
+      const players=new Map();
+      for(const team of data.teams)for(const p of team.players)
+        players.set(p.id,{name:p.nombre,team:team.nombre});
+      for(const [id,s] of Object.entries(data.sheets)){
+        s.lineups.forEach((ids,side)=>ids.forEach((pid,i)=>{
+          if(i>=3 && s.final && !s.final.scores[3])return;
+          const p=players.get(pid)||{name:s.names[side][i]};
+          const time=Date.parse(s.validatedAt||s.savedAt||data.startedAt?.[id])||0;
+          if(!p.target || time>=p.time){
+            p.target={id,side,team:s.sides[side]};
+            p.team=teams.get(s.sides[side]);
+            p.time=time;
+            p.detail=state.matches.find(m=>m.id===id).label+(s.final?'':' · Borrador');
+          }
+          players.set(pid,p);
+        }));
+      }
+      for(const p of [...players.values()].sort((a,b)=>a.name.localeCompare(b.name,'es'))){
+        if(term.split(/\s+/).every(word=>normalize(p.name).includes(word)))
+          result(p.name,p.team+' · '+(p.detail||'Sin partidos registrados'),p.target);
+      }
+    }else{
+      for(const [id,slots] of Object.entries(data.mesas||{})){
+        const m=state.matches.find(match=>match.id===id);
+        slots.forEach((table,slot)=>{
+          if(!table)return;
+          const title='Mesa '+table.mesa+' · '+table.piso;
+          if(/^\d+$/.test(term)?String(table.mesa)!==term:!normalize(title).includes(term))return;
+          result(title,teams.get(m.a)+' vs. '+teams.get(m.b)+' · Individual '+(slot+1),{id,slot,table});
+        });
+      }
+    }
+    if(!results.children.length)results.textContent=searchingPlayers?'Sin coincidencias.':'No hay mesas en juego para esta búsqueda.';
+  }
+  function find(players){
+    if(!state || savingTable)return;
+    searchingPlayers=players;
+    $('#findTitle').textContent=players?'Buscar jugador':'Mesas en juego';
+    query.placeholder=players?'Nombre o apellido':'Número o piso';
+    query.value='';
+    suggestions();
+    finder.showModal();
+    query.focus();
+    load();
+  }
+  query.oninput=suggestions;
+  $('#findPlayer').onclick=()=>find(true);
+  $('#findTable').onclick=()=>find(false);
+
   function render(){
     dimensions.length=0;
     state=Verano.bracket(data.teams,data.sheets);
@@ -274,6 +380,9 @@
     $('#viewToggle').textContent=view==='double'?'VER SIMPLE':'VER DOBLE';
     if(count)renderGroups();
     renderBoard(state.knockout,'#finalBoard','#finalFrame');
+    tick();
+    mark();
+    if(finder.open)suggestions();
     applyZoom();
   }
 
@@ -333,9 +442,10 @@
       const next=await veranoApi(action);
       if(version!==requestVersion)return;
       const first=!state;
-      const changed=first || ['sheets','mesas','enabledTables'].some(key=>JSON.stringify(next[key])!==JSON.stringify(data[key]));
+      const changed=first || ['sheets','mesas','enabledTables','startedAt','teams'].some(key=>JSON.stringify(next[key])!==JSON.stringify(data[key]));
       const setupChanged=!data || next.registered!==data.registered || JSON.stringify(next.catalog)!==JSON.stringify(data.catalog);
       data=next;
+      offset=(data.serverTime||Date.now())-Date.now();
       $('#registrationLink').hidden=data.actor!=='admin';
       if(!data.teams.length){if(setupChanged)setup();return;}
       $('.toolbar').hidden=false;
