@@ -90,6 +90,14 @@ module.exports = function veranoRoutes(pool = require('../../db')) {
       // «admin» es el permiso interno de la planilla, el rol de la sesión se conserva.
       const actor=manages?'admin':teams.find(t=>t.active && t.id===String(user.teamId)&&t.slug===user.slug)?.id;
       check(actor && (actor==='admin'||event?.teams.some(t=>t.id===actor)),'Este equipo no participa del torneo.',403);
+      let enabledTables=null;
+      if(manages && (event || creating)){
+        const settings=await client.query(
+          "SELECT mesas_habilitadas FROM torneo_organizadores WHERE slug='5-de-verano'"+
+          (write && req.body?.type==='mesa'?' FOR UPDATE':'')
+        );
+        enabledTables=settings.rows[0]?.mesas_habilitadas??null;
+      }
       if(write) {
         const action=req.body || {};
         if (action.type==='create') {
@@ -102,12 +110,13 @@ module.exports = function veranoRoutes(pool = require('../../db')) {
           await client.query('INSERT INTO verano_equipos(torneo,datos) VALUES($1,$2::jsonb)',[key,JSON.stringify(event)]);
         } else {
           check(event,'Primero creá la grilla.',409);
-          tournament.update(event,teams,actor,action);
+          tournament.update(event,teams,actor,action,enabledTables);
           await client.query('UPDATE verano_equipos SET datos=$2::jsonb, actualizado=now() WHERE torneo=$1',[key,JSON.stringify(event)]);
         }
       }
       if(!event)list=await loadList(client,false);
       const response=tournament.view(event,event?teams:registrations.eligible(list,teams),actor);
+      if(manages && event)response.enabledTables=enabledTables;
       if(!event)response.registered=list.entries.length;
       await client.query('COMMIT');
       return res.json(response);

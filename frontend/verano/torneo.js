@@ -1,7 +1,7 @@
 (function(root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./reglas'));
-  else root.TorneoVerano = factory(root.Verano);
-})(globalThis, function(rules) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./reglas'),require('../torneos/mesas'));
+  else root.TorneoVerano = factory(root.Verano,root.LipaMesas);
+})(globalThis, function(rules,mesas) {
   'use strict';
   const {check} = rules;
 
@@ -17,14 +17,42 @@
     return {teams,sheets:{}};
   }
 
-  function update(event,catalog,actor,action) {
+  // Las reservas anteriores a la asignación por individual corresponden al primero.
+  function slots(entry){
+    return entry?.slots || [entry?.mesa ? {mesa:entry.mesa,piso:entry.piso} : null,null,null];
+  }
+
+  function update(event,catalog,actor,action,enabledTables=null) {
     check(actor==='admin','Solo la Comisión puede editar la planilla.',403);
     const {id,type,players,scores,penalties}=action;
-    check(['save','validate','correct'].includes(type),'Acción inválida.');
+    check(['save','validate','correct','mesa'].includes(type),'Acción inválida.');
     const tree=rules.bracket(event.teams,event.sheets);
     const match=tree.matches.find(m=>m.id===id);
     check(match?.a && match.b,'Los dos equipos deben estar definidos.',409);
     const sides=[match.a,match.b];
+    if(type==='mesa'){
+      check(!match.winner && !match.bye && sides.every((s,i)=>s===action.sides?.[i]),
+        'Cambió el cruce. Actualizá la grilla.',409);
+      const active=mesas.active(event.mesas,tree);
+      const index=action.slot===undefined?0:action.slot;
+      check(Number.isInteger(index) && index>=0 && index<3,'Individual inválido.');
+      const assigned=[...slots(active[id])];
+      const current=assigned[index];
+      check(action.previous===(current?current.piso+'-'+current.mesa:''),
+        'La mesa cambió. Actualizá la grilla.',409);
+      const {mesa,piso}=action;
+      if(mesa===null && piso===null)assigned[index]=null;
+      else {
+        check(typeof piso==='string' && mesas.valid(mesa,piso),'Mesa o piso inválido.');
+        check(!enabledTables || enabledTables.includes(piso+'-'+mesa),'Mesa deshabilitada para el torneo.',409);
+        check(!Object.values(active).flatMap(slots).some(t=>t?.mesa===mesa && t.piso===piso),'La mesa ya está ocupada.',409);
+        assigned[index]={mesa,piso};
+      }
+      if(assigned.some(Boolean))active[id]={a:match.a,b:match.b,slots:assigned};
+      else delete active[id];
+      event.mesas=active;
+      return;
+    }
     const previous=event.sheets[id];
     check((previous?.version ?? event.cleared?.[id] ?? 0)===action.version && sides.every((s,i)=>s===action.sides?.[i]),
       'La planilla cambió. Actualizá y revisá los datos.',409);
@@ -54,6 +82,7 @@
         delete event.sheets[entry.id];
       }
       event.sheets[id]=corrected;
+      if(event.mesas)event.mesas=mesas.active(event.mesas,rules.bracket(event.teams,event.sheets));
       return;
     }
     check(!previous?.final,'Este cruce ya está confirmado.',409);
@@ -70,6 +99,7 @@
     const sheet={sides,lineups,names,scores,penalties:penalties??null,version:action.version+1};
     if(type==='validate') {
       sheet.final=rules.result(scores,penalties,sides);
+      if(event.mesas)delete event.mesas[id];
       sheet.validatedAt=new Date().toISOString();
     }
     event.sheets[id]=sheet;
@@ -80,7 +110,7 @@
     if (!event) return {actor,teams:[],catalog:admin?catalog.map(({id,nombre,players})=>({id,nombre,count:players.length})):[]};
     const sheets=Object.fromEntries(Object.entries(event.sheets).filter(([,s])=>admin || s.final || s.sides.includes(actor)));
     const teams=event.teams.map(t=>({...t,players:admin?(catalog.find(c=>c.id===t.id)?.players||[]):[]}));
-    return {teams,sheets,actor,...(admin?{history:event.history||[],cleared:event.cleared||{}}:{})};
+    return {teams,sheets,actor,mesas:Object.fromEntries(Object.entries(event.mesas||{}).map(([id,t])=>[id,slots(t)])),...(admin?{history:event.history||[],cleared:event.cleared||{}}:{})};
   }
   // Solo cuentan los partidos efectivamente disputados en la versión vigente.
   function playerHistory(event,playerId) {

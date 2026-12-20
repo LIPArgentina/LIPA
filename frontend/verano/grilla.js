@@ -7,7 +7,7 @@
   let frame,origin,noticeTimer,requestVersion=0;
 
   function openSheet(match){
-    if(!state || dialog.open)return;
+    if(!state || dialog.open || savingTable)return;
     requestVersion++;
     $('#notice').hidden=true;
     origin={
@@ -62,6 +62,86 @@
   function photo(){
     const img=new Image();img.alt='';img.src=$('.brand img').src;return img;
   }
+  const tables=$('#tables');
+  let savingTable=false;
+  tables.oncancel=e=>{if(savingTable)e.preventDefault();};
+  function tableControl(match){
+    const assigned=data.mesas?.[match.id]||[];
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='match-table';
+    const codes=assigned.filter(Boolean).map(t=>t.mesa+(t.piso==='arriba'?'↑':'↓'));
+    button.textContent=codes.length?codes.join(' · ')+' ▾':'Mesas ▾';
+    button.title='Mesas por individual · ↑ Arriba · ↓ Abajo';
+    button.setAttribute('aria-haspopup','dialog');
+    button.setAttribute('aria-label','Mesas de '+match.label);
+    button.onclick=()=>{
+      showTables(match);
+      tables.showModal();
+      tables.onclose=()=>$('[data-match-id="'+match.id+'"] .match-table')?.focus({preventScroll:true});
+    };
+    return button;
+  }
+  function showTables(match){
+    const names=[match.a,match.b].map(id=>data.teams.find(t=>t.id===id).nombre);
+    $('#tableTeams').textContent=match.label+' · '+names.join(' vs. ');
+    $('#tableFields').replaceChildren();
+    for(let slot=0;slot<3;slot++){
+      const row=document.createElement('label');
+      row.append('Individual '+(slot+1),tableSelect(match,slot));
+      $('#tableFields').append(row);
+    }
+    $('#tableStatus').textContent=data.actor==='admin'?'Cada cambio se guarda automáticamente.':'Asignaciones de la Comisión.';
+  }
+  function tableSelect(match,slot){
+    const current=data.mesas?.[match.id]?.[slot];
+    const code=t=>t?t.piso+'-'+t.mesa:'';
+    const label=t=>'Mesa '+t.mesa+' · '+t.piso;
+    const select=document.createElement('select');
+    select.className='match-table';
+    select.setAttribute('aria-label','Mesa del individual '+(slot+1)+' de '+match.label);
+    select.add(new Option(current?'Liberar mesa':'Elegir mesa',''));
+    const occupied=new Set(Object.values(data.mesas||{}).flat().filter(Boolean).map(code));
+    for(const [piso,numbers] of Object.entries(LipaMesas.pisos)){
+      const group=document.createElement('optgroup');
+      group.label=piso==='arriba'?'Arriba':'Abajo';
+      for(const mesa of numbers){
+        const key=code({mesa,piso});
+        if(key!==code(current) && (occupied.has(key) || (data.enabledTables && !data.enabledTables.includes(key))))continue;
+        group.append(new Option(label({mesa,piso}),key));
+      }
+      if(group.children.length)select.append(group);
+    }
+    select.value=code(current);
+    select.disabled=data.actor!=='admin';
+    select.onchange=async()=>{
+      const [piso,n]=select.value.split('-');
+      savingTable=true;
+      requestVersion++;
+      $('#tableStatus').textContent='Guardando…';
+      document.querySelectorAll('#tables select,#tables button').forEach(el=>el.disabled=true);
+      let error;
+      try{
+        data=await veranoApi({type:'mesa',slot,id:match.id,sides:[match.a,match.b],
+          previous:code(current),piso:piso||null,mesa:n?Number(n):null});
+      }catch(e){
+        error=e.message;
+        try{data=await veranoApi();}catch{error+=' No se pudo actualizar la grilla.';}
+      }finally{savingTable=false;$('#tables button').disabled=false;}
+      render();
+      const next=state.matches.find(m=>m.id===match.id);
+      if(!next || next.winner || next.a!==match.a || next.b!==match.b){
+        tables.close();
+        $('#status').textContent='Cambió el cruce. Revisá la grilla.';
+        return;
+      }
+      showTables(next);
+      $('#tableStatus').textContent=error || ('Individual '+(slot+1)+(n?' · Mesa asignada.':' · Mesa liberada.'));
+      $('#tableFields').querySelectorAll('select')[slot].focus({preventScroll:true});
+    };
+    return select;
+  }
+
   function card(match,pos,board,teams,isFinal) {
     const node=document.createElement('article');
     node.className='match'+(isFinal?' finalist':'');
@@ -95,7 +175,9 @@
       button.textContent=match.winner || data.actor!=='admin'?'Ver planilla':draft?'Continuar planilla':'Abrir planilla';
       button.setAttribute('aria-haspopup','dialog');
       button.setAttribute('aria-label',button.textContent+' · '+teams.get(match.a).nombre+' vs. '+teams.get(match.b).nombre);
+      button.disabled=savingTable;
       button.onclick=()=>openSheet(match);
+      if(!match.winner)center.append(tableControl(match));
       center.append(button);
     }else center.textContent=match.bye?(match.winner?'Pasa sin jugar':'Sin partido'):'Por definir';
     node.append(slot(0),center,slot(1));
@@ -267,14 +349,14 @@
   }
 
   async function load(action){
-    if(loading || dialog.open)return;
+    if(loading || dialog.open || tables.open || savingTable)return;
     const version=++requestVersion;
     loading=true;
     try{
       const next=await veranoApi(action);
       if(version!==requestVersion)return;
       const first=!state;
-      const changed=first||JSON.stringify(next.sheets)!==JSON.stringify(data.sheets);
+      const changed=first || ['sheets','mesas','enabledTables'].some(key=>JSON.stringify(next[key])!==JSON.stringify(data[key]));
       const setupChanged=!data || next.registered!==data.registered || JSON.stringify(next.catalog)!==JSON.stringify(data.catalog);
       data=next;
       $('#registrationLink').hidden=data.actor!=='admin';

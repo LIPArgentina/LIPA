@@ -351,6 +351,7 @@ test('Grillas de distintos tamaños. Los libres avanzan sin planilla y sin dupli
 async function apiFixture(t){
   const store=new Map();
   const client={release(){}, async query(sql,args) {
+    if(sql.includes('SELECT mesas_habilitadas'))return {rows:[{mesas_habilitadas:['arriba-1','abajo-1']}]};
     if(sql.includes('FROM torneo_organizadores'))return {rows:args[1]==='5-de-verano' && [12,13].includes(args[0])
       ? [{must_change_password:args[0]===13}] : []};
     if(sql.includes('FROM equipos e'))return {rows:catalog.flatMap(team=>team.players.map(p=>({
@@ -453,4 +454,62 @@ test('5 de VERANO comparte la gestión con Administración y excluye a los demá
   const change=correction(JSON.parse(store.get('verano-tercera')),tied,m.b,m.id);
   assert.equal((await call(org,change)).status,200);
   assert.equal((await call(admin)).data.sheets[m.id].final.winner,m.b);
+});
+
+test('Mesas de Verano: permisos, disponibilidad por piso, conflictos y liberación',async t=>{
+  const {call,admin,team,store}=await apiFixture(t);
+  store.set('verano-tercera',JSON.stringify(create()));
+  const organizer={role:'torneo',slug:'5-de-verano',torneoOrganizadorId:12};
+  const first={type:'mesa',id:'de-w0-0',sides:['1','2'],previous:'',piso:'arriba',mesa:1};
+  const other={...first,id:'de-w0-1',sides:['3','4']};
+  assert.equal((await call(team,first)).status,403);
+  assert.equal((await call(admin,{...first,piso:'abajo',mesa:7})).status,422);
+  assert.equal((await call(admin,{...first,mesa:2})).status,409);
+  assert.equal((await call(admin,{...first,sides:other.sides})).status,409);
+  const saved=await call(organizer,first);
+  assert.equal(saved.status,200);
+  assert.deepEqual(saved.data.enabledTables,['arriba-1','abajo-1']);
+  assert.equal((await call(team)).data.mesas[first.id][0].mesa,1);
+  assert.equal((await call(admin,other)).status,409);
+  assert.equal((await call(admin,{...other,piso:'abajo'})).status,200);
+  assert.equal((await call(admin,{...other,piso:null,mesa:null})).status,409);
+  assert.equal((await call(admin,{...other,previous:'abajo-1',piso:null,mesa:null})).status,200);
+  assert.equal((await call(admin,{...request(),type:'save'})).data.mesas[first.id][0].mesa,1);
+  assert.deepEqual((await call(admin,{...request(),version:1})).data.mesas,{});
+  assert.equal((await call(admin,first)).status,409);
+  assert.equal((await call(admin,other)).status,200);
+});
+
+test('Una corrección libera solo las mesas cuyos rivales cambiaron',()=>{
+  const e=create();
+  const update=action=>tournament.update(e,catalog,'admin',action);
+  for(const m of rules.bracket(e.teams,e.sheets).matches.filter(m=>m.a && m.b))update(request(m));
+  const tree=rules.bracket(e.teams,e.sheets);
+  for(const [i,id] of ['de-w1-0','de-w1-2'].entries()){
+    const m=tree.matches.find(match=>match.id===id);
+    update({type:'mesa',id,sides:[m.a,m.b],previous:'',mesa:i+1,piso:'arriba'});
+  }
+  update(correction(e,tied,'2'));
+  assert.deepEqual(Object.keys(e.mesas),['de-w1-2']);
+});
+
+test('Tres individuales independientes, sin duplicar mesas y compatibles con reservas anteriores',()=>{
+  const e=create(),id='de-w0-0';
+  e.mesas={[id]:{a:'1',b:'2',mesa:1,piso:'arriba'}};
+  const assign=(slot,mesa,piso='arriba',previous='')=>tournament.update(e,catalog,'admin',
+    {type:'mesa',id,sides:['1','2'],slot,mesa,piso,previous});
+  const read=()=>tournament.view(e,catalog,'1').mesas[id]?.map(t=>t?.mesa);
+  assert.deepEqual(read(),[1,undefined,undefined]);
+  assert.throws(()=>assign(1,1),{status:409});
+  assign(1,2);
+  assign(2,3,'abajo');
+  assert.deepEqual(read(),[1,2,3]);
+  for(const slot of [-1,3,1.5,null])assert.throws(()=>assign(slot,4),{status:422});
+  assert.throws(()=>assign(1,4),{status:409});
+  assert.throws(()=>tournament.update(e,catalog,'admin',{type:'mesa',id:'de-w0-1',sides:['3','4'],slot:0,mesa:3,piso:'abajo',previous:''}),{status:409});
+  assign(1,null,null,'arriba-2');
+  assert.deepEqual(read(),[1,undefined,3]);
+  assign(1,4);
+  tournament.update(e,catalog,'admin',request());
+  assert.equal(read(),undefined);
 });
