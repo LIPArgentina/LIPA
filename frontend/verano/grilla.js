@@ -43,7 +43,7 @@
       const label=state.matches.find(m=>m.id===saved.id).label;
       const notice=$('#notice');
       const action=saved.type==='correct'?'Corregido ':'Validado ';
-      notice.textContent=label+' · '+(result?action+result.points.join('–')+(result.penalties?' por penales':''):'Borrador guardado');
+      notice.textContent=label+' · '+(result?action+result.points.join('–')+(result.penalties?' por penales':result.points[0]===result.points[1]?' · Triángulos '+result.totals.join('–'):''):'Borrador guardado');
       notice.hidden=false;
       clearTimeout(noticeTimer);
       noticeTimer=setTimeout(()=>{notice.hidden=true;},3500);
@@ -79,7 +79,10 @@
       const origin=state.matches.find(m=>m.id===source.matchId);
       name.textContent=team?.nombre || ((i?match.woB:match.woA)?'Libre':source.code || (source.outcome==='loser'?'Pierde ':'Gana ')+(origin?.label.split(' · ').pop()||''));
       const points=document.createElement('span');points.className='points';
-      points.textContent=(match.score[i]??'—')+(team && match.penalties===team.id?' P':'');
+      const tied=match.score[0]===2 && match.score[1]===2;
+      const mark=team && match.winner===team.id && tied ? (match.penalties?' P':' T') : '';
+      points.textContent=(match.score[i]??'—')+mark;
+      if(tied)points.title='Triángulos '+match.totals.join('–')+(match.penalties?' · Definido por penales':'');
       row.append(position,photo(),name,points);
       return row;
     };
@@ -287,7 +290,7 @@
           pane.scrollLeft=r.left+r.width/2-pane.getBoundingClientRect().left-pane.clientWidth/2;
         }
       }
-      $('#status').textContent=[window.demoLabel,'Solo los resultados validados pasan a la grilla. P indica al ganador por penales.'].filter(Boolean).join(' · ');
+      $('#status').textContent=[window.demoLabel,'En el 2–2 gana quien suma más triángulos (T). Si también empatan, se define por penales (P).'].filter(Boolean).join(' · ');
       if(first && new URLSearchParams(location.search).get('partidos')==='1')openSheet();
     }catch(e){if(version===requestVersion)$('#status').textContent=e.message;}
     finally{loading=false;}

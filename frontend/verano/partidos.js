@@ -147,22 +147,31 @@
       root.querySelector('.total-box input').value=scores.reduce((sum,row)=>sum+(row[s]??0),0);
       root.querySelector('.wins-box').textContent=state.points[s];
     });
-    $('#penalties').hidden=!state.tied;
-    if(!state.tied)penalty.value='';
-    const winner=state.tied ? penalty.value : sides()[state.points.indexOf(3)];
+    const confirmed=locked && sheet.final;
+    const needsPenalties=confirmed ? !!confirmed.penalties : state.needsPenalties;
+    $('#penalties').hidden=!needsPenalties;
+    if(!needsPenalties)penalty.value='';
+    const winner=confirmed ? confirmed.winner : needsPenalties ? penalty.value : sides()[state.winnerIndex];
     let text='Se juegan los tres individuales. La pareja se habilita con 2-1.';
     if(state.doubles)text='Se juega la pareja a 4 triángulos.';
-    if(state.tied)text='Empate 2-2. Elegí al ganador por penales.';
-    if(winner)text=(editing?'Corrección · ':sheet.final?'Validado · ':'')+state.points.join('–')+' · Gana '+teams.find(t=>t.id===winner).nombre+(state.tied?' por penales':state.doubles?'':' · No se juega la pareja');
+    if(needsPenalties)text='2–2 en puntos y '+state.totals.join('–')+' en triángulos. Elegí al ganador por penales.';
+    if(winner)text=(editing?'Corrección · ':sheet.final?'Validado · ':'')+
+      outcome(confirmed || {...state,winner,penalties:penalty.value})+(!state.doubles?' · No se juega la pareja':'');
     $('#progress').textContent=text;
     $('#progress').classList.toggle('done',!!sheet.final && !editing);
   }
 
   const teamName=id=>data.teams.find(t=>t.id===id)?.nombre || 'Por definir';
   const matchup=ids=>ids.map(teamName).join(' vs. ');
+  function outcome(result) {
+    const tied=result.points[0]===result.points[1];
+    const totals=tied?' · Triángulos '+result.totals.join('–'):'';
+    const reason=result.penalties?' por penales':tied?' por triángulos':'';
+    return result.points.join('–')+totals+' · Gana '+teamName(result.winner)+reason;
+  }
   function describe(result) {
     const games=result.scores.map(row=>row.join('–')).join(', ');
-    return result.points.join('–')+' · '+games+' · Gana '+teamName(result.winner)+(result.penalties?' por penales':'');
+    return games+' · '+outcome(result);
   }
   function appendText(container,tag,text,style=''){
     const element=document.createElement(tag);
@@ -269,7 +278,7 @@
       for(const m of matches){
         const sheet=data.sheets[m.id];
         if((sheet?.final?'Validados':sheet?'En juego':'Por jugar')!==status)continue;
-        const score=sheet?.final?' · '+m.score.join('–')+(m.penalties?' (pen.)':''):'';
+        const score=sheet?.final?' · '+outcome(sheet.final):'';
         group.append(new Option(m.label+' · '+label(m.a)+' vs. '+label(m.b)+score,m.id));
       }
       if(group.children.length)picker.append(group);
@@ -305,7 +314,6 @@
       if(type==='save')return load(request);
       const result=Verano.result(request.scores,request.penalties,sides());
       const dialog=$('#confirm');
-      const winner=teams.find(t=>t.id===result.winner).nombre;
       $('#impact').replaceChildren();
       $('#confirmTitle').textContent=editing?'Revisar corrección':'Validar planilla';
       $('#confirm [value=ok]').textContent=editing?'Confirmar corrección':'Confirmar y pasar a la grilla';
@@ -317,7 +325,7 @@
         dialog.querySelector('p').textContent='Nuevo resultado · '+describe(result);
         showChanges(request.confirmChanges,formation);
       }else{
-        dialog.querySelector('p').textContent=names().join(' vs. ')+' · '+result.points.join('–')+'. Gana '+winner+(result.penalties?' por penales':'')+'. Al confirmar, se cierra la planilla y se actualizan los cruces.';
+        dialog.querySelector('p').textContent=names().join(' vs. ')+' · '+outcome(result)+'. Al confirmar, se cierra la planilla y se actualizan los cruces.';
       }
       dialog.returnValue='';
       dialog.onclose=()=>{if(dialog.returnValue==='ok')load(request);};

@@ -36,7 +36,12 @@
     add(body,'h4','match-title',game.team+' vs. '+game.opponentTeam);
     const partner=game.partner?'Con '+game.partner+' · ':'';
     add(body,'p','game-rivals',partner+'Contra '+game.opponents.join(' y '));
-    const teamResult='Cruce '+game.teamScore.join('–')+(game.penalties?' · Ganó '+game.penalties+' por penales':'');
+    let teamResult='Cruce '+game.teamScore.join('–');
+    if(game.teamScore[0]===game.teamScore[1] && game.teamTotals){
+      teamResult+=' · Triángulos '+game.teamTotals.join('–');
+      if(!game.penalties)teamResult+=' · Ganó '+(game.teamTotals[0]>game.teamTotals[1]?game.team:game.opponentTeam)+' por triángulos';
+    }
+    if(game.penalties)teamResult+=' · Ganó '+game.penalties+' por penales';
     const details=add(body,'div','game-details');
     add(details,'span','',teamResult);
     if(game.validatedAt){

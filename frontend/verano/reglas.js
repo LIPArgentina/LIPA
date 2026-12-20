@@ -44,17 +44,22 @@
     const complete = [0,1,2].map(i => add(scores[i],5)).every(Boolean);
     const doubles = complete && !points.includes(3);
     const finished = complete && (!doubles || add(scores[3],4));
-    return {points, totals, doubles, finished, tied: finished && points[0] === 2 && points[1] === 2};
+    const tied = finished && points[0] === points[1];
+    const needsPenalties = tied && totals[0] === totals[1];
+    const decidingScore = tied ? totals : points;
+    const winnerIndex = !finished || needsPenalties ? null : Number(decidingScore[1] > decidingScore[0]);
+    return {points, totals, doubles, finished, tied, needsPenalties, winnerIndex};
   }
 
   function result(scores, penalties, sides) {
     check(Array.isArray(scores) && [3,4].includes(scores.length), 'Cantidad de partidos incorrecta.');
     for (let i=0; i<3; i++) check(race(scores[i],5), 'Individual ' + (i+1) + ' incompleto. El ganador debe llegar a 5 y el rival quedar entre 0 y 4.');
-    const {points,totals,doubles,finished,tied} = summary(scores);
+    const {points,totals,doubles,finished,needsPenalties,winnerIndex} = summary(scores);
     check(doubles || scores.length === 3, 'Con 3-0 no se disputa la pareja.');
     check(finished, 'La pareja se juega a 4. El rival debe quedar entre 0 y 3.');
-    check(tied ? sides.includes(penalties) : penalties == null, tied ? 'Indicá quién ganó los penales.' : 'Solo hay penales con 2-2.');
-    return {scores, points, totals, penalties: penalties ?? null, winner: tied ? penalties : sides[points.indexOf(3)]};
+    check(needsPenalties ? sides.includes(penalties) : penalties == null,
+      needsPenalties ? 'Indicá quién ganó los penales.' : 'Solo hay penales si empatan en puntos y triángulos.');
+    return {scores, points, totals, penalties: penalties ?? null, winner: needsPenalties ? penalties : sides[winnerIndex]};
   }
 
   function groupSizes(total){
@@ -76,8 +81,7 @@
     return slots;
   }
 
-  // The existing engine only needs each winner for routing. Keep the official
-  // score, including a 2-2 decided on penalties, separate from those decisions.
+  // El motor usa el ganador para armar las llaves. El marcador oficial conserva el 2–2.
   function bracket(teams, sheets) {
     const decisions = {};
     for (const [id, sheet] of Object.entries(sheets)) {
@@ -92,7 +96,7 @@
       const sheet=sheets[id];
       const final=sheet?.sides[0]===a && sheet.sides[1]===b ? sheet.final : null;
       const m={id,a,b,label:'Final',sources:[{id:a},{id:b}],winner:final?.winner||null,
-        score:final?.points||[null,null],penalties:final?.penalties,resolved:!!final};
+        score:final?.points||[null,null],totals:final?.totals,penalties:final?.penalties,resolved:!!final};
       return {groups:[],main:[],rep:[],knockout:[[m]],final:m,matches:[m],champion:m.winner};
     }
     const tree = engine.build(drawSlots(teams,sizes), decisions, 'tercera');
@@ -122,6 +126,7 @@
     for (const m of tree.matches) {
       const final = sheets[m.id]?.final;
       m.score = !m.bye && m.winner ? final.points : [null,null];
+      m.totals = !m.bye && m.winner ? final.totals : null;
       m.penalties = !m.bye && m.winner && final.penalties;
     }
     tree.matches=tree.matches.filter(m=>!(m.bye && !m.winner));

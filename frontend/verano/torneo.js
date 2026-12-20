@@ -66,7 +66,7 @@
     });
     const state=rules.summary(scores);
     check(state.doubles || scores.length===3,'Solo se juega la pareja después de un 2-1.');
-    check(penalties==null || (state.tied && sides.includes(penalties)),'Los penales corresponden a un 2-2.');
+    check(penalties==null || (state.needsPenalties && sides.includes(penalties)),'Solo hay penales si empatan en puntos y triángulos.');
     const sheet={sides,lineups,names,scores,penalties:penalties??null,version:action.version+1};
     if(type==='validate') {
       sheet.final=rules.result(scores,penalties,sides);
@@ -107,6 +107,7 @@
         opponents:pair?sheet.names[rival].slice(3,5):[sheet.names[rival][slot]],
         score:[row[side],row[rival]],won:row[side]>row[rival],
         teamScore:[sheet.final.points[side],sheet.final.points[rival]],
+        teamTotals:[sheet.final.totals[side],sheet.final.totals[rival]],
         penalties:sheet.final.penalties ? teams.get(sheet.final.penalties) : null
       });
     }

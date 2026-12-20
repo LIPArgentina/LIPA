@@ -15,7 +15,8 @@ const order=catalog.map(t=>t.id);
 const create=()=>tournament.create(order,catalog);
 const sweep=[[5,4],[5,3],[5,0]];
 const split=[[5,4],[3,5],[5,1]];
-const tied=[...split,[2,4]];
+const byTriangles=[...split,[2,4]]; // 15–14
+const tied=[[5,4],[3,5],[5,2],[2,4]]; // 15–15
 function request(m={id:'de-w0-0',a:'1',b:'2'}){
   const sides=[m.a,m.b];
   return {id:m.id,type:'validate',sides,version:0,scores:sweep,
@@ -49,6 +50,52 @@ test('solo se aceptan tanteos completos de bola 10 y la pareja si hubo 2-1',()=>
   assert.throws(()=>rules.result(sweep,'1',sides));
   assert.throws(()=>rules.result(tied,null,sides));
   assert.throws(()=>rules.result(tied,'3',sides));
+});
+test('el 2–2 se define por la suma de los cuatro partidos y mantiene el marcador',()=>{
+  const event=create();
+  const a=request();
+  tournament.update(event,catalog,'admin',{...a,scores:byTriangles});
+  const tree=rules.bracket(event.teams,event.sheets);
+  assert.deepEqual(tree.main[0][0].score,[2,2]);
+  assert.deepEqual(tree.main[0][0].totals,[15,14]);
+  assert.equal(tree.main[1][0].a,'1');
+  assert.equal(tree.rep[0][0].a,'2');
+  assert.equal(tree.main[0][0].penalties,null);
+  assert.deepEqual(tournament.playerHistory(event,104)[0].games[0].teamTotals,[14,15]);
+  assert.deepEqual(tournament.playerHistory(event,4)[0].games[0].teamTotals,[15,14]);
+  const reverse=byTriangles.map(([a,b])=>[b,a]);
+  tournament.update(event,catalog,'admin',correction(event,reverse));
+  assert.equal(rules.bracket(event.teams,event.sheets).main[1][0].a,'2');
+  tournament.update(event,catalog,'admin',correction(event,tied,'1'));
+  assert.equal(event.sheets[a.id].final.penalties,'1');
+  tournament.update(event,catalog,'admin',correction(event,reverse));
+  assert.equal(event.sheets[a.id].final.penalties,null);
+  assert.equal(event.sheets[a.id].final.winner,'2');
+});
+test('los penales requieren empate en puntos y triángulos, también en borradores',()=>{
+  for(const type of ['save','validate']){
+    assert.throws(()=>tournament.update(create(),catalog,'admin',
+      {...request(),type,scores:byTriangles,penalties:'2'}),/triángulos/);
+  }
+  const event=create();
+  tournament.update(event,catalog,'admin',{...request(),type:'save',scores:tied});
+  assert.equal(event.sheets[request().id].final,undefined);
+  assert.throws(()=>rules.result(tied,null,order.slice(0,2)),/penales/);
+  assert.equal(rules.summary([...split,[1,3]]).needsPenalties,false);
+});
+test('la pareja puede dar vuelta la ventaja de triángulos y los puntos tienen prioridad',()=>{
+  const sides=['1','2'];
+  const final=rules.result([...split,[0,4]],null,sides);
+  assert.deepEqual(final.totals,[13,14]);
+  assert.equal(final.winner,'2');
+  const win=rules.result([[5,4],[5,4],[0,5],[4,3]],null,sides);
+  assert.deepEqual(win.totals,[14,16]);
+  assert.equal(win.winner,'1');
+  const event=tournament.create(sides,catalog);
+  tournament.update(event,catalog,'admin',{...request(),id:'mx-k0-0',scores:byTriangles});
+  const tree=rules.bracket(event.teams,event.sheets);
+  assert.equal(tree.champion,'1');
+  assert.deepEqual(tree.final.totals,[15,14]);
 });
 test('los penales deciden quién avanza, sin inventar un quinto punto',()=>{
   const e=create();
