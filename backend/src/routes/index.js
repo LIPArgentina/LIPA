@@ -28,6 +28,7 @@ module.exports = function createApiRouter(deps) {
 
 
   router.use('/', createEquiposRouter(deps));
+  router.use('/verano', require('./verano.routes')());
 
 
   router.use('/', createSalasRouter(deps));

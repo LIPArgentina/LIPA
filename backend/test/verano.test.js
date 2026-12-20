@@ -1,0 +1,409 @@
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const rules=require('../../frontend/verano/reglas');
+const tournament=require('../../frontend/verano/torneo');
+const express=require('express');
+const jwt=require('jsonwebtoken');
+const routes=require('../src/routes/verano.routes');
+const {getPlayerTournaments}=require('../src/torneosJugador');
+
+const catalog=Array.from({length:16},(_,i)=>({
+  id:String(i+1),nombre:'Equipo '+(i+1),
+  players:Array.from({length:7},(_,j)=>({id:String(i*100+j+1),nombre:'Jugador '+i+'-'+j}))
+}));
+const order=catalog.map(t=>t.id);
+const create=()=>tournament.create(order,catalog);
+const sweep=[[5,4],[5,3],[5,0]];
+const split=[[5,4],[3,5],[5,1]];
+const tied=[...split,[2,4]];
+function request(m={id:'de-w0-0',a:'1',b:'2'}){
+  const sides=[m.a,m.b];
+  return {id:m.id,type:'validate',sides,version:0,scores:sweep,
+    players:sides.map(id=>catalog.find(t=>t.id===id).players.slice(0,5).map(p=>p.id))};
+}
+
+test('Dos o más participantes distintos y planteles activos de cinco o más',()=>{
+  assert.throws(()=>tournament.create(order.slice(0,1),catalog));
+  assert.equal(tournament.create(order.slice(1),catalog).teams.length,15);
+  assert.throws(()=>tournament.create([...order.slice(1),'2'],catalog));
+  assert.throws(()=>tournament.create(order,catalog.slice(1)));
+  assert.throws(()=>tournament.create(order,[{...catalog[0],players:[]},...catalog.slice(1)]));
+});
+test('no admite otro plantel, repeticiones ni jugadores de baja',()=>{
+  for(const invalid of ['1','101','99999','',null]){
+    const a=request();a.players[0][4]=invalid;
+    assert.throws(()=>tournament.update(create(),catalog,'admin',a));
+  }
+  const a=request();a.players[0][4]='7';
+  assert.doesNotThrow(()=>tournament.update(create(),catalog,'admin',a));
+});
+test('solo se aceptan tanteos completos de bola 10 y la pareja si hubo 2-1',()=>{
+  const sides=['1','2'];
+  assert.deepEqual(rules.result(sweep,null,sides).points,[3,0]);
+  assert.deepEqual(rules.result([...split,[4,2]],null,sides).points,[3,1]);
+  assert.deepEqual(rules.result([...split,[4,2]],null,sides).totals,[17,12]);
+  for(const invalid of [split,[...sweep,[4,2]],[...split,[4,4]],[...split,[5,1]],[...split,[3,2]],
+    ...[[0,0],[4,1],[6,1],[5,5],[5,-1],[5,2.5],[5,null],['5',0]].map(pair=>[pair,...sweep.slice(1)])]){
+    assert.throws(()=>rules.result(invalid,null,sides));
+  }
+  assert.throws(()=>rules.result(sweep,'1',sides));
+  assert.throws(()=>rules.result(tied,null,sides));
+  assert.throws(()=>rules.result(tied,'3',sides));
+});
+test('los penales deciden quién avanza, sin inventar un quinto punto',()=>{
+  const e=create();
+  tournament.update(e,catalog,'admin',{...request(),scores:tied,penalties:'2'});
+  const t=rules.bracket(e.teams,e.sheets);
+  assert.deepEqual(t.main[0][0].score,[2,2]);
+  assert.equal(t.main[1][0].a,'2');
+  assert.equal(t.rep[0][0].a,'1');
+  assert.equal(t.main[0][0].penalties,'2');
+});
+test('un borrador no clasifica y cada cruce controla su propia versión',()=>{
+  const e=create(),a=request();
+  assert.throws(()=>tournament.update(e,catalog,'1',a),{status:403});
+  tournament.update(e,catalog,'admin',{...a,type:'save',scores:[[5,3],[2,0],[null,null]]});
+  assert.equal(rules.bracket(e.teams,e.sheets).main[1][0].a,null);
+  assert.throws(()=>tournament.update(e,catalog,'admin',a),{status:409});
+  assert.throws(()=>tournament.update(e,catalog,'admin',{...a,id:'de-w1-0'}),{status:409});
+  tournament.update(e,catalog,'admin',request({id:'de-w0-1',a:'3',b:'4'}));
+  tournament.update(e,catalog,'admin',{...a,version:1});
+  assert.throws(()=>tournament.update(e,catalog,'admin',{...a,version:2}),{status:409});
+});
+test('torneo completo de 27 cruces, grupos y eliminación directa',()=>{
+  const e=create();
+  for(let i=0;i<27;i++){
+    const t=rules.bracket(e.teams,e.sheets);
+    const m=t.matches[i];
+    assert(m.a && m.b && m.a!==m.b);
+    if(i===20){
+      assert.equal(new Set(t.knockout[0].flatMap(x=>[x.a,x.b])).size,8);
+      assert(t.knockout[0].every(x=>(Number(x.a)<=8)!==(Number(x.b)<=8)));
+    }
+    tournament.update(e,catalog,'admin',{...request(m),scores:tied,penalties:m.b});
+  }
+  const t=rules.bracket(e.teams,e.sheets);
+  assert.equal(t.champion,t.final.b);
+  assert.equal(t.matches.filter(m=>m.resolved).length,27);
+});
+
+function played(count){
+  const e=create();
+  for(let i=0;i<count;i++){
+    const match=rules.bracket(e.teams,e.sheets).matches[i];
+    tournament.update(e,catalog,'admin',request(match));
+  }
+  return e;
+}
+function correction(e,scores,penalties=null,id='de-w0-0'){
+  const sheet=e.sheets[id];
+  const final=rules.result(scores,penalties,sheet.sides);
+  return {id,type:'correct',sides:sheet.sides,version:sheet.version,players:sheet.lineups,
+    scores,penalties,confirmChanges:rules.impact(e,id,final)};
+}
+test('corregir tanteos conserva los demás resultados y registra ambas versiones solo para la Comisión',()=>{
+  const e=played(27),before=structuredClone(e.sheets);
+  const change=correction(e,[...split,[4,2]]);
+  assert.deepEqual(change.confirmChanges,[]);
+  assert.throws(()=>tournament.update(e,catalog,'1',change),{status:403});
+  assert.throws(()=>tournament.update(e,catalog,'admin',{...change,players:[[],[]]}),/tres individuales/);
+  assert.throws(()=>tournament.update(e,catalog,'admin',correction(e,sweep)),/Modificá/);
+  tournament.update(e,catalog,'admin',change);
+  assert.throws(()=>tournament.update(e,catalog,'admin',change),{status:409});
+  assert.equal(e.history.length,1);
+  assert.deepEqual(e.history[0].previous,before[change.id]);
+  assert.deepEqual(e.history[0].corrected.final.points,[3,1]);
+  assert.equal(tournament.view(e,catalog,'1').history,undefined);
+  for(const id of Object.keys(before))if(id!==change.id)assert.deepEqual(e.sheets[id],before[id]);
+});
+test('corregir un individual y una pareja sin cambiar el marcador conserva toda la grilla',()=>{
+  const e=played(27),id='de-w0-0';
+  tournament.update(e,catalog,'admin',correction(e,[...split,[4,3]]));
+  const before=structuredClone(e.sheets);
+  const change=structuredClone(correction(e,[...split,[4,3]]));
+  change.players[0][0]='7';
+  change.players[1][4]='106';
+  tournament.update(e,catalog,'admin',change);
+  assert.equal(e.sheets[id].names[0][0],catalog[0].players[6].nombre);
+  assert.equal(e.sheets[id].names[1][4],catalog[1].players[5].nombre);
+  assert.deepEqual(e.sheets[id].final,before[id].final);
+  assert.deepEqual(e.history.at(-1).previous,before[id]);
+  assert.deepEqual(e.history.at(-1).archived,[]);
+  for(const key of Object.keys(before))if(key!==id)assert.deepEqual(e.sheets[key],before[key]);
+  const swap=structuredClone(correction(e,[...split,[4,3]]));
+  swap.players[0]=['4','2','3','7','5'];
+  tournament.update(e,catalog,'admin',swap);
+  assert.equal(e.sheets[id].names[0][3],catalog[0].players[6].nombre);
+  assert.equal(e.history.at(-1).previous.lineups[0][0],'7');
+});
+test('el servidor rechaza reemplazos duplicados, inactivos, incompletos o de otro equipo',()=>{
+  const e=played(1),before=structuredClone(e);
+  for(const id of ['3','102','999','','6']){
+    const change=structuredClone(correction(e,sweep));
+    const active=structuredClone(catalog);
+    active[0].players=active[0].players.slice(0,5);
+    change.players[0][0]=id;
+    assert.throws(()=>tournament.update(e,active,'admin',change),{status:422});
+    assert.deepEqual(e,before);
+  }
+  const change=structuredClone(correction(e,sweep));
+  change.players[0][0]='6';
+  assert.throws(()=>tournament.update(e,catalog,'1',change),{status:403});
+  const current=structuredClone(catalog);
+  current[0].players=current[0].players.filter(p=>p.id!=='5');
+  tournament.update(e,current,'admin',change);
+  assert.equal(e.sheets[change.id].names[0][4],before.sheets[change.id].names[0][4]);
+});
+test('cambiar el ganador exige confirmar toda la cadena y respeta las otras llaves',()=>{
+  const e=played(27),snapshot=structuredClone(e);
+  const change=correction(e,tied,'2');
+  const affected=change.confirmChanges.map(c=>c.id);
+  for(const id of ['de-w1-0','de-l0-0','mx-k2-0'])assert(affected.includes(id));
+  assert(!affected.includes('de-w1-2'));
+  assert.throws(()=>tournament.update(e,catalog,'admin',{...change,confirmChanges:[]}),{status:409});
+  assert.deepEqual(e,snapshot);
+  tournament.update(e,catalog,'admin',change);
+  assert.equal(rules.bracket(e.teams,e.sheets).champion,null);
+  assert.deepEqual(e.history[0].archived.map(x=>x.id),affected);
+  for(const id of Object.keys(snapshot.sheets)){
+    if(affected.includes(id))assert.equal(e.sheets[id],undefined);
+    else if(id!==change.id)assert.deepEqual(e.sheets[id],snapshot.sheets[id]);
+  }
+  const redo=correction(e,tied,'1');
+  tournament.update(e,catalog,'admin',redo);
+  const next=request({id:'de-w1-0',a:'1',b:'3'});
+  assert.throws(()=>tournament.update(e,catalog,'admin',{...next,version:1}),{status:409});
+  tournament.update(e,catalog,'admin',{...next,version:e.cleared[next.id]});
+  assert.equal(e.history.length,2);
+});
+test('una planilla posterior modificada durante la revisión invalida la confirmación',()=>{
+  const e=played(8);
+  const change=correction(e,tied,'2');
+  const draft={...request({id:'de-l0-0',a:'2',b:'4'}),type:'save'};
+  tournament.update(e,catalog,'admin',draft);
+  assert.throws(()=>tournament.update(e,catalog,'admin',change),{status:409});
+  assert(e.sheets[draft.id]);
+  tournament.update(e,catalog,'admin',correction(e,tied,'2'));
+  assert(!e.sheets[draft.id]);
+  assert.equal(e.history[0].archived[0].sheet.final,undefined);
+});
+test('corregir los penales de la final cambia al campeón, sin alterar los 26 cruces previos',()=>{
+  const e=played(27);
+  const f=rules.bracket(e.teams,e.sheets).final;
+  tournament.update(e,catalog,'admin',correction(e,tied,f.a,f.id));
+  tournament.update(e,catalog,'admin',correction(e,tied,f.b,f.id));
+  const tree=rules.bracket(e.teams,e.sheets);
+  assert.equal(tree.champion,f.b);
+  assert.deepEqual(tree.final.score,[2,2]);
+  assert.equal(Object.keys(e.sheets).length,27);
+});
+test('Torneos excluye los borradores, los suplentes y la pareja que no jugó un 3-0',()=>{
+  const event=create();
+  tournament.update(event,catalog,'admin',{...request(),type:'save'});
+  assert.deepEqual(tournament.playerHistory(event,1),[]);
+  tournament.update(event,catalog,'admin',{...request(),version:1});
+  for(const id of [4,5,104,105,6,106,999])assert.deepEqual(tournament.playerHistory(event,id),[]);
+  const home=tournament.playerHistory(event,1)[0].games[0];
+  assert.equal(home.type,'individual');
+  assert.equal(home.won,true);
+  assert.deepEqual(home.score,[5,4]);
+  assert.deepEqual(home.opponents,[catalog[1].players[0].nombre]);
+  assert.equal(home.validatedAt,event.sheets['de-w0-0'].validatedAt);
+  const away=tournament.playerHistory(event,'101')[0].games[0];
+  assert.equal(away.won,false);
+  assert.deepEqual(away.score,[4,5]);
+  assert.deepEqual(away.teamScore,[0,3]);
+});
+test('Torneos muestra una pareja por integrante y separa el resultado del partido del de los penales',()=>{
+  const event=create();
+  tournament.update(event,catalog,'admin',{...request(),scores:tied,penalties:'1'});
+  for(const id of [4,5,104,105]){
+    const games=tournament.playerHistory(event,id)[0].games;
+    assert.equal(games.length,1);
+    assert.equal(games[0].type,'pair');
+    assert.equal(games[0].penalties,'Equipo 1');
+    assert.equal(games[0].won,id>100);
+    assert.deepEqual(games[0].score,id>100?[4,2]:[2,4]);
+    assert.equal(games[0].partner,catalog[id>100?1:0].players[id%100===4?4:3].nombre);
+    assert.deepEqual(games[0].opponents,catalog[id>100?0:1].players.slice(3,5).map(p=>p.nombre));
+  }
+});
+test('Torneos usa la identidad vigente por puesto y retira los cruces archivados',async()=>{
+  const event=played(9);
+  const store={query:async(sql,args)=>{
+    assert.match(sql,/FROM verano_equipos/);
+    assert.deepEqual(args,['verano-tercera']);
+    return {rows:[event]};
+  }};
+  const games=async id=>(await getPlayerTournaments(store,id))[0]?.games||[];
+  assert.equal((await games(1)).length,2);
+  const change=structuredClone(correction(event,[[5,2],[5,1],[5,3]]));
+  const timestamp=event.sheets[change.id].validatedAt;
+  change.players[0][0]='6';
+  tournament.update(event,catalog,'admin',change);
+  assert.equal((await games(1)).length,1);
+  assert.equal((await games(6)).length,1);
+  assert.equal((await games(6))[0].validatedAt,timestamp);
+  assert.deepEqual((await games(6))[0].score,[5,2]);
+  assert.deepEqual((await games(101))[0].opponents,[catalog[0].players[5].nombre]);
+  tournament.update(event,catalog,'admin',correction(event,tied,'2'));
+  assert.equal((await games(1)).length,0);
+  assert.equal((await games(6)).length,1);
+  assert.equal((await games(201)).length,1);
+  assert.equal((await games(4)).length,1);
+  assert.equal(await getPlayerTournaments(store,null),null);
+  assert.deepEqual(await getPlayerTournaments({query:async()=>{throw {code:'42P01'};}},1),[]);
+});
+const registrations=require('../../frontend/verano/inscriptos');
+const signup={type:'add',id:'1',captain:'  Martín   Díaz ',contact:'+54 9 11 0000-0001',paid:false,version:0};
+test('Inscripciones. Sin tope de 16, con validación, ediciones y bajas',()=>{
+  const list={entries:[],version:0};
+  const teams=[...catalog,{id:'17',nombre:'Otro equipo'}];
+  const apply=changes=>registrations.update(list,teams,null,{...signup,version:list.version,...changes});
+  for(const invalid of [{id:'500'},{captain:'   '},{contact:'abc12345678'},{contact:'45'},{paid:'no'}]){
+    assert.throws(()=>apply(invalid));
+  }
+  apply({});
+  assert.equal(list.entries[0].captain,'Martín Díaz');
+  assert.throws(()=>apply({}),/ya está inscripto/);
+  assert.throws(()=>apply({version:0,type:'edit',paid:true}),/Actualizá/);
+  apply({type:'edit',paid:true});
+  assert.equal(list.entries[0].paid,true);
+  apply({type:'remove'});
+  assert.equal(list.entries.length,0);
+  for(const id of order)apply({id});
+  apply({id:'17'});
+  assert.equal(list.entries.length,17);
+  assert.deepEqual(registrations.eligible(list,teams),teams);
+});
+test('Grillas de distintos tamaños. Los libres avanzan sin planilla y sin duplicar clasificados',()=>{
+  for(const n of [2,3,4,5,8,9,13,15,16,17,20,24,25,32,33,40,48,56,64,65,99]){
+    const teams=Array.from({length:n},(_,i)=>({id:String(i+1),nombre:'Equipo '+(i+1)}));
+    const sheets={};
+    let tree=rules.bracket(teams,sheets);
+    const sizes=tree.groups.map(g=>g.count);
+    if(n>2){
+      assert.equal(sizes.reduce((a,b)=>a+b),n);
+      assert(Math.max(...sizes)<=8 && Math.max(...sizes)-Math.min(...sizes)<=1);
+    }
+    for(let i=0;!tree.champion && i<3*n;i++){
+      const m=tree.matches.find(x=>x.a && x.b && !x.resolved);
+      assert(m,'No se pudo completar una grilla de '+n);
+      assert.notEqual(m.a,m.b);
+      const sides=[m.a,m.b];
+      sheets[m.id]={sides,final:rules.result(i%2?sweep:tied,i%2?null:m.b,sides)};
+      tree=rules.bracket(teams,sheets);
+    }
+    assert(tree.champion);
+    const qualified=tree.knockout[0].flatMap(m=>[m.a,m.b]).filter(Boolean);
+    assert.equal(qualified.length,new Set(qualified).size);
+    assert.equal(qualified.length,n<=4?2:Math.ceil(n/8)*4);
+    assert(tree.matches.every(m=>m.resolved && (!!sheets[m.id]!==!!m.bye)));
+  }
+});
+async function apiFixture(t){
+  const store=new Map();
+  const client={release(){}, async query(sql,args) {
+    if(sql.includes('FROM torneo_organizadores'))return {rows:args[1]==='5-de-verano' && [12,13].includes(args[0])
+      ? [{must_change_password:args[0]===13}] : []};
+    if(sql.includes('FROM equipos e'))return {rows:catalog.flatMap(team=>team.players.map(p=>({
+      team:team.id,display_name:team.nombre,slug_uid:'equipo'+team.id,player:p.id,nombre:p.nombre,
+      captain:' Capitán '+team.id+' ',phone:'Ubicación de la sala',activo:team.id!=='16'
+    })))};
+    if(sql.includes('SELECT datos'))return {rows:store.has(args[0])?[{datos:JSON.parse(store.get(args[0]))}]:[]};
+    if(sql.startsWith('INSERT')||sql.startsWith('UPDATE')){
+      if(!sql.includes('DO NOTHING')||!store.has(args[0]))store.set(args[0],args[1]);
+    }
+    return {rows:[]};
+  }};
+  const old=process.env.JWT_SECRET;
+  process.env.JWT_SECRET=require('node:crypto').randomBytes(32).toString('hex');
+  const app=express();app.use(express.json(),routes({connect:async()=>client}));
+  const server=app.listen(0,'127.0.0.1');
+  t.after(()=>{server.close();if(old===undefined)delete process.env.JWT_SECRET;else process.env.JWT_SECRET=old;});
+  await new Promise(resolve=>server.once('listening',resolve));
+  const call=async(user,body,path='/')=>{
+    const headers={'Content-Type':'application/json'};
+    if(user)headers.Authorization='Bearer '+jwt.sign(user,process.env.JWT_SECRET);
+    const response=await fetch('http://127.0.0.1:'+server.address().port+path,{headers,method:body?'POST':'GET',body:JSON.stringify(body)});
+    return {status:response.status,data:await response.json()};
+  };
+  const admin={role:'admin'},team={role:'team',slug:'equipo1',teamId:1};
+  return {call,admin,team,store};
+}
+test('Inscripciones. Contactos privados, grilla de inscriptos y pago posterior',async t=>{
+  const {call,admin,team}=await apiFixture(t);
+  const submit=(body,user=admin)=>call(user,body,'/inscripciones');
+  assert.equal((await submit(undefined,null)).status,401);
+  assert.equal((await submit(undefined,team)).status,403);
+  assert.equal((await submit(signup,team)).status,403);
+  const options=(await submit()).data.options;
+  assert.equal(options.length,16);
+  assert.deepEqual(options[0],{id:'1',nombre:'Equipo 1',captain:'Capitán 1',active:true});
+  assert.equal(options[15].active,false);
+  for(const [version,id] of order.entries()){
+    const response=await submit({...signup,id,version});
+    assert.equal(response.status,200);
+    assert.equal(response.data.entries.length,version+1);
+    if(version===0){
+      assert.equal((await call(admin)).data.catalog.length,1);
+      assert.equal((await call(admin,{type:'create',order})).status,409);
+    }
+  }
+  assert.equal((await call(admin,{type:'create',order})).status,200);
+  assert.equal((await submit()).data.drawn,true);
+  assert.equal((await submit({id:'1',type:'remove',version:16})).status,409);
+  assert.equal((await submit({...signup,version:16,type:'edit',paid:true})).status,200);
+  assert.equal((await submit()).data.entries[0].paid,true);
+  assert.equal((await submit()).data.entries[0].captain,'Martín Díaz');
+  assert.equal((await submit()).data.options[0].captain,'Capitán 1');
+  for(const user of [admin,team]){
+    assert.doesNotMatch(JSON.stringify((await call(user)).data),/contact|paid|captain|0000-0001/);
+  }
+});
+test('API con almacén de prueba. Solo la Comisión puede guardar y validar',async t=>{
+  const {call,admin,team,store}=await apiFixture(t);
+  assert.equal((await call()).status,401);
+  assert.equal((await call(admin)).data.catalog.length,0);
+  for(const [version,id] of order.entries())await call(admin,{...signup,id,version},'/inscripciones');
+  assert.equal((await call(team,{type:'create',order})).status,403);
+  assert.equal((await call(admin,{type:'create',order})).status,200);
+  assert.equal((await call(admin,{type:'create',order})).status,409);
+  assert.equal((await call(team,request())).status,403);
+  assert.equal((await call(admin,{...request(),type:'save'})).status,200);
+  assert.equal((await call(admin,request())).status,409);
+  assert.equal((await call(admin,{...request(),version:1})).status,200);
+  const saved=(await call(team)).data;
+  assert.deepEqual(saved.sheets['de-w0-0'].final.points,[3,0]);
+  assert.equal(saved.teams[0].players.length,0);
+  const change=correction(JSON.parse(store.get('verano-tercera')),tied,'2');
+  assert.equal((await call(team,change)).status,403);
+  assert.equal((await call(admin,change)).status,200);
+  assert.equal((await call(admin)).data.history.length,1);
+  assert.equal((await call(team)).data.history,undefined);
+  assert.equal((await call(team)).data.sheets[change.id].final.winner,'2');
+});
+test('5 de VERANO comparte la gestión con Administración y excluye a los demás organizadores',async t=>{
+  const {call,admin,store}=await apiFixture(t);
+  const org={role:'torneo',torneoOrganizadorId:12,slug:'5-de-verano'};
+  const path='/inscripciones';
+  for(const bad of [{...org,slug:'otro'},{...org,torneoOrganizadorId:71},{...org,torneoOrganizadorId:13}]){
+    assert.equal((await call(bad)).status,403);
+    assert.equal((await call(bad,signup,path)).status,403);
+  }
+  assert.equal((await call({...org,torneoOrganizadorId:13,impersonatedBy:'admin'},undefined,path)).status,200);
+  const ids=order.slice(0,13);
+  for(const [version,id] of ids.entries()){
+    assert.equal((await call(org,{...signup,id,version},path)).status,200);
+  }
+  assert.equal((await call(admin,undefined,path)).data.entries.length,13);
+  assert.equal((await call(org,{...signup,type:'edit',version:13,paid:true},path)).status,200);
+  assert.equal((await call(org,{type:'create',order:ids})).status,200);
+  const e=JSON.parse(store.get('verano-tercera'));
+  const m=rules.bracket(e.teams,{}).matches.find(m=>m.a&&m.b);
+  const a=request(m);
+  assert.equal((await call(org,a)).status,200);
+  const change=correction(JSON.parse(store.get('verano-tercera')),tied,m.b,m.id);
+  assert.equal((await call(org,change)).status,200);
+  assert.equal((await call(admin)).data.sheets[m.id].final.winner,m.b);
+});

@@ -341,7 +341,7 @@ function redirectAfterLogin(sess) {
   }
 
   if (role === 'torneo') {
-    window.location.href = '../torneos/privados.html';
+    window.location.href = window.LPI_AUTH.tournamentHome(sess);
     return;
   }
 

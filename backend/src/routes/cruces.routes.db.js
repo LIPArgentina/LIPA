@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const pool = require('../../db');
+const { getPlayerTournaments } = require('../torneosJugador');
 const { requireAdmin, requireSecondCategoryAccess } = require('../middleware/auth');
 
 
@@ -4117,6 +4118,7 @@ router.get('/player-query', requireAdminForPrivateCategory, async (req, res) => 
       radContext: rankedInTotal ? eligibleTotalContext : radContext,
       total: matches.length,
       pairTotal: pairMatches.length,
+      tournaments: await getPlayerTournaments(pool, exact.id),
       matches,
       pairMatches
     });

@@ -74,7 +74,7 @@ function ensureManageTeamButton() {
 
   if (role === "torneo" || sess?.category === "torneos") {
     btn.textContent = "Administrar torneo";
-    btn.href = "./torneos/privados.html";
+    btn.href = window.LPI_AUTH.tournamentHome(sess);
     btn.classList.add("btn-admin-torneo");
     btn.classList.remove("hidden");
     return;
@@ -142,7 +142,7 @@ function redirectAfterLogin(session = null) {
   }
 
   if (role === "torneo" || sess?.category === "torneos") {
-    location.href = "./torneos/privados.html";
+    location.href = window.LPI_AUTH.tournamentHome(sess);
     return;
   }
 

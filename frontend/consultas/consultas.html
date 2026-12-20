@@ -6,6 +6,7 @@
   <title>CONSULTAS | Liga de Pool Independiente</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="consultas.css?v=special-edition-export-1"/>
+  <link rel="stylesheet" href="torneos.css?v=1"/>
 </head>
 <body>
 <div class="container">
@@ -65,8 +66,15 @@
 
     <section id="rankingBox" class="ranking-box" hidden></section>
     <section id="statusBox" class="status-box" hidden></section>
-    <section id="summaryBox" class="summary-box" hidden></section>
-    <section id="resultsBox" class="results-list" aria-live="polite"></section>
+    <div id="playerSections" hidden role="group" aria-label="Historial del jugador">
+      <button type="button" aria-pressed="true" aria-controls="leagueHistory">Superliga</button>
+      <button type="button" aria-pressed="false" aria-controls="tournamentHistory">Torneos</button>
+    </div>
+    <div id="leagueHistory">
+      <section id="summaryBox" class="summary-box" hidden></section>
+      <section id="resultsBox" class="results-list" aria-live="polite"></section>
+    </div>
+    <section id="tournamentHistory" aria-label="Partidos de torneos" hidden></section>
   </main>
   <div id="radModal" class="modal-overlay" hidden>
     <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="radModalTitle">
@@ -107,6 +115,7 @@
 
 <script src="../config.js?v=renewable-session-1"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
-<script src="consultas.js?v=rad-participacion-todas-1" defer></script>
+<script src="torneos.js?v=1" defer></script>
+<script src="consultas.js?v=historial-torneos-1" defer></script>
 </body>
 </html>

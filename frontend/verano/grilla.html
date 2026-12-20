@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Grilla · 5 de VERANO | LIPA</title>
+  <link rel="stylesheet" href="../torneos/grilla.css">
+  <style>
+    .group-heading,#finalSection{scroll-margin-top:155px}
+    .points{font-size:13px;font-weight:800;color:#ffe191;text-align:center}
+    #openMatches{border:1px solid #74612b;border-radius:8px;background:#11141b;color:#f4d77b;padding:9px 12px;font-size:11px;font-weight:800}
+    .match-call .sheet-button{height:25px;padding:0 14px;font-size:11px;font-weight:800;line-height:1;border-radius:5px;color:#17140b;background:#ffcd48;border:1px solid #e2b43f}
+    .match-call .sheet-button.saved{background:#17452e;border-color:#559c71;color:#ecfff0}
+    .match-call .sheet-button.closed{background:#211e12;border-color:#776337;color:#ffdd73}
+    .match-call .sheet-button:hover,#openMatches:hover{filter:brightness(1.15)}
+    html:has(#sheetDialog[open]){overflow:hidden}
+    #sheetDialog{width:min(1000px,96vw);height:min(var(--sheet-height,740px),96dvh);max-width:none;max-height:none;padding:0;overflow:hidden;color:#fff5d8;background:#0f0f10;border:1px solid #9e823b;box-shadow:0 18px 60px #000a}
+    #sheetDialog[open]{display:flex;flex-direction:column}
+    #sheetDialog::backdrop{background:#030508b8;backdrop-filter:blur(2px)}
+    .sheet-head{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#111316;border-bottom:1px solid #413925}
+    .sheet-head img{width:38px;height:38px;object-fit:contain}
+    .sheet-head small{font-size:10px;color:#cdb87a;letter-spacing:.08em}
+    #sheetTitle{font-size:18px;color:var(--gold);margin:1px 0}
+    #closeSheet{margin-left:auto;min-width:42px;min-height:42px;background:#1c1c20;border:1px solid #70603e;color:#ffe296;border-radius:9px;font:26px/1 system-ui}
+    #sheetFrame{display:block;flex:1;width:100%;min-height:0;border:0;background:#0f0f10}
+    #notice{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#113522;border:1px solid #459367;color:#effff3;font-size:14px;padding:12px 16px;z-index:120;max-width:94vw;width:max-content;border-radius:9px;pointer-events:none}
+    @media(max-width:760px){#sheetDialog{height:100dvh;width:100%;margin:0;border:0;border-radius:0}.sheet-head{gap:8px;padding:6px 10px}#sheetTitle{font-size:16px}}
+    #setup select{border-radius:6px;background:#171a20;color:white;padding:10px;min-width:0;max-width:100%}
+    #setup{max-width:850px;margin:auto}#seeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+    #setup label{display:grid;gap:4px;font-size:12px}
+    #setup button{padding:10px;background:#ffcc00;color:#111;border:0;border-radius:6px;margin:15px 0}
+    #setup button:disabled{opacity:.4;cursor:default}
+    #setup h2{color:#ffda68}#drawSummary{color:#ddd}
+    #setup select{width:100%}
+    .topbar nav{flex-wrap:wrap}
+    #groupLinks{display:contents}
+    [hidden]{display:none!important}
+    @media(max-width:760px){.topbar,.toolbar{position:static}.group-heading,#finalSection{scroll-margin-top:0}}
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#"><img src="../logo_liga.png" alt="LIPA"><span><small>TERCERA · EQUIPOS · BOLA 10</small><h1>5 de VERANO</h1></span></a>
+    <nav><a id="registrationLink" href="./inscripciones.html" hidden>Inscripciones</a><span id="groupLinks"></span><a id="finalLink" href="#finalSection" hidden>Eliminación directa</a><button id="openMatches" aria-haspopup="dialog" disabled>Partidos en juego</button></nav>
+  </header>
+  <main>
+    <div class="toolbar"><div class="view-controls"><button id="viewToggle">VER SIMPLE</button><button id="fitView">AJUSTAR</button><label>Zoom <input id="zoom" type="range" min="35" max="120" value="100"><output id="zoomValue">100%</output></label></div></div>
+    <div class="savebar" id="status" role="status">Cargando grilla…</div>
+    <form id="setup" hidden>
+      <h2>Orden del sorteo</h2>
+      <p id="drawSummary"></p>
+      <button type="button" id="shuffle">Sortear equipos</button>
+      <div id="seeds"></div><button id="create">Crear grilla</button>
+    </form>
+    <div id="bracketPanel" hidden>
+      <section id="mainSection" class="bracket-section"><div class="section-heading"><div><small id="groupTitle"></small><h2>Fase de grupos</h2></div><span id="teamCount" class="badge"></span></div><div class="board-scroll"><div id="mainFrame" class="board-frame"><div id="mainBoard" class="board"></div></div></div></section>
+      <section id="finalSection" class="bracket-section"><div class="section-heading"><div><small>FASE DEFINITIVA · SIN SEGUNDA OPORTUNIDAD</small><h2>Eliminación directa</h2></div><span class="badge" id="finalCount"></span></div><div class="board-scroll"><div id="finalFrame" class="board-frame"><div id="finalBoard" class="board"></div></div></div></section>
+    </div>
+  </main>
+  <dialog id="sheetDialog" aria-labelledby="sheetTitle">
+    <div class="sheet-head">
+      <img src="../logo_liga.png" alt="LIPA">
+      <div><small>5 de VERANO · 3.ª DIVISIÓN · BOLA 10</small><h2 id="sheetTitle">Partidos en juego</h2></div>
+      <button type="button" id="closeSheet" autofocus aria-label="Cerrar planilla">×</button>
+    </div>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+  <script src="../config.js"></script>
+  <script src="../torneos/grilla-engine.js"></script>
+  <script src="../torneos/grilla-layout.js"></script>
+  <script src="./reglas.js?v=5-verano-1"></script>
+  <script src="./api.js?v=5-verano-1"></script>
+  <script src="./grilla.js?v=5-verano-1"></script>
+</body></html>

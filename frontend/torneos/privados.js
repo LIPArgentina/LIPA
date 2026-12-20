@@ -7,6 +7,11 @@
     return;
   }
 
+  const home = window.LPI_AUTH.tournamentHome(session);
+  if (home !== '/torneos/privados.html') {
+    location.replace(home);
+    return;
+  }
   const $ = selector => document.querySelector(selector);
   let entries = [];
   let visibleConfirmed = [];

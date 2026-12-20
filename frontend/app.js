@@ -161,7 +161,7 @@ function renderSession(sess) {
   } else if (role === "torneo" || sess.category === "torneos") {
     if (btnAdminEquipos) {
       btnAdminEquipos.textContent = "Administrar torneo";
-      btnAdminEquipos.href = "./torneos/privados.html";
+      btnAdminEquipos.href = window.LPI_AUTH.tournamentHome(sess);
       btnAdminEquipos.classList.add("btn-admin-torneo");
       btnAdminEquipos.classList.remove("hidden");
     }

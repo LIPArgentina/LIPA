@@ -215,6 +215,10 @@ window.APP_CONFIG = (() => {
 
   window.LPI_AUTH = {
     readSession,
+    tournamentHome(session) {
+      return session?.role === 'torneo' && session.slug === '5-de-verano'
+        ? '/verano/inscripciones.html' : '/torneos/privados.html';
+    },
     renew: () => renewSession(readSession()),
     async logout({ redirect = false } = {}) {
       const session = readSession();

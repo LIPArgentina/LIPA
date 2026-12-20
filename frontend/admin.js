@@ -18,6 +18,9 @@
       ['btnPictures', 'pictures/pictures_admin.html'],
       ['btnCargaManualTorneo', 'torneos/carga_manual_torneo.html'],
       ['btnVideosAdmin', 'videos/videos_admin.html'],
+      ['btnInscripcionesVerano', 'verano/inscripciones.html'],
+      ['btnVerano', 'verano/grilla.html'],
+      ['btnPartidosVerano', 'verano/grilla.html?partidos=1'],
     ].forEach(([id, fallback]) => {
       const btn = document.getElementById(id);
       if (btn) btn.href = withMode(btn.getAttribute('href') || fallback);
@@ -940,7 +943,7 @@ function renderTorneosRows(items = []) {
         const response = await fetch(`${API_BASE}/api/admin/impersonate-torneo`, { method: 'POST', credentials: 'include', headers: authHeaders({ 'Content-Type': 'application/json' }), body: JSON.stringify({ id }) });
         const data = await response.json().catch(() => ({}));
         if (!response.ok || !data.session) throw new Error(data.error || 'No se pudo ingresar');
-        launchIsolatedSessionTab(isolatedTab, '/torneos/privados.html', data.session, {
+        launchIsolatedSessionTab(isolatedTab, window.LPI_AUTH.tournamentHome(data.session), data.session, {
           'lpi.lastCategory': 'torneos',
           'lpi.lastTorneoSlug': data.session.slug
         });

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Partidos en juego · 5 de VERANO | LIPA</title>
+  <link rel="stylesheet" href="../cruces/cruces_fecha.css">
+  <link rel="stylesheet" href="./partidos.css">
+</head>
+<body>
+  <div class="header-bg"><div class="container">
+    <header class="lpi-top">
+      <img class="liga-logo" src="../logo_liga.png" alt="LIPA">
+      <div><h1>PARTIDOS EN JUEGO</h1><span>5 de VERANO · 3.ª División · Bola 10</span></div>
+      <a class="btn" href="./grilla.html">VER GRILLA</a>
+    </header>
+  </div></div>
+  <main id="verano">
+    <div class="match-picker" hidden>
+      <label for="match">Cruce</label><select id="match"></select>
+      <button id="refresh" class="btn">Actualizar</button>
+    </div>
+    <div id="info" role="status">Cargando cruces…</div>
+    <form id="sheet" hidden>
+      <div class="cruces-grid">
+        <section id="planilla-root-left" aria-label="Equipo local"></section>
+        <section id="planilla-root-right" aria-label="Equipo visitante"></section>
+      </div>
+      <label id="penalties" hidden>Ganador de la tanda de penales <select id="penalty"></select></label>
+      <div id="progress" aria-live="polite"></div>
+      <div id="review" hidden>
+        <button type="button" class="btn" id="correct">CORREGIR PLANILLA</button>
+      </div>
+      <div class="validate-cta">
+        <button type="button" id="save" class="btn">GUARDAR BORRADOR</button>
+        <button type="button" id="cancelEdit" class="btn" hidden>Cancelar corrección</button>
+        <button class="btn-validate" id="validate">VALIDAR PLANILLA</button>
+      </div>
+      <div id="error" role="alert"></div>
+      <details id="history" hidden><summary>Historial de correcciones</summary><div></div></details>
+    </form>
+  </main>
+  <template id="side">
+    <div class="card">
+      <h2 class="title"></h2>
+      <div class="section"><h2>INDIVIDUALES · A 5</h2><div class="singles"></div></div>
+      <div class="section"><h2>PAREJA · A 4</h2><div class="doubles"></div></div>
+      <div class="totals-wrap"><div class="totals-chip"><span class="label">Triángulos totales</span><div class="total-box"><input aria-label="Triángulos totales" readonly value="0"></div></div></div>
+      <div class="wins-wrap"><div class="wins-chip"><span class="label">Puntos</span><div class="wins-box">0</div></div></div>
+    </div>
+  </template>
+  <dialog id="confirm" aria-labelledby="confirmTitle"><h2 id="confirmTitle">Validar planilla</h2><p></p><div id="impact"></div><form method="dialog"><button class="btn" value="cancel" autofocus>Revisar</button><button class="btn-validate" value="ok">Confirmar y pasar a la grilla</button></form></dialog>
+  <dialog id="photo"><button class="btn">Cerrar</button><h2></h2><img alt="Foto del jugador"></dialog>
+  <script src="../config.js"></script>
+  <script src="../torneos/grilla-engine.js"></script>
+  <script src="./reglas.js?v=5-verano-1"></script>
+  <script src="./api.js?v=5-verano-1"></script>
+  <script src="./partidos.js?v=5-verano-1"></script>
+</body></html>

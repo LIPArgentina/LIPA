@@ -1,0 +1,117 @@
+(function(root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./reglas'));
+  else root.TorneoVerano = factory(root.Verano);
+})(globalThis, function(rules) {
+  'use strict';
+  const {check} = rules;
+
+  function create(order, catalog) {
+    check(Array.isArray(order) && order.length >= 2 && new Set(order).size === order.length,
+      'Seleccioná al menos dos equipos diferentes en el orden del sorteo.');
+    const teams = order.map((id,i) => {
+      const team = catalog.find(t => t.id === id);
+      check(team, 'El equipo no figura entre los inscriptos de 3.ª.');
+      check(team.players.length >= 5, team.nombre + ' no tiene cinco jugadores activos.');
+      return {id,nombre:team.nombre,position:i+1};
+    });
+    return {teams,sheets:{}};
+  }
+
+  function update(event,catalog,actor,action) {
+    check(actor==='admin','Solo la Comisión puede editar la planilla.',403);
+    const {id,type,players,scores,penalties}=action;
+    check(['save','validate','correct'].includes(type),'Acción inválida.');
+    const tree=rules.bracket(event.teams,event.sheets);
+    const match=tree.matches.find(m=>m.id===id);
+    check(match?.a && match.b,'Los dos equipos deben estar definidos.',409);
+    const sides=[match.a,match.b];
+    const previous=event.sheets[id];
+    check((previous?.version ?? event.cleared?.[id] ?? 0)===action.version && sides.every((s,i)=>s===action.sides?.[i]),
+      'La planilla cambió. Actualizá y revisá los datos.',409);
+    const teams=sides.map(s=>catalog.find(t=>t.id===s));
+    if(type==='correct'){
+      check(previous?.final,'Solo se puede corregir un resultado validado.',409);
+      const {lineups,names}=rules.formation(players,teams,previous);
+      const final=rules.result(scores,penalties,sides);
+      check(JSON.stringify(lineups)!==JSON.stringify(previous.lineups) ||
+        JSON.stringify(scores)!==JSON.stringify(previous.scores) || final.penalties!==previous.penalties,
+        'Modificá la formación o el resultado antes de confirmar.');
+      const changes=rules.impact(event,id,final);
+      check(Array.isArray(action.confirmChanges) && changes.length===action.confirmChanges.length &&
+        changes.every((change,i)=>{
+          const accepted=action.confirmChanges[i];
+          return accepted?.id===change.id && accepted.version===change.version &&
+            JSON.stringify(accepted.before)===JSON.stringify(change.before) &&
+            JSON.stringify(accepted.after)===JSON.stringify(change.after);
+        }), 'Cambiaron los cruces afectados. Volvé a abrir la planilla y revisá la corrección.',409);
+      const corrected={...previous,lineups,names,scores,penalties:final.penalties,final,version:previous.version+1};
+      const archived=changes.filter(c=>event.sheets[c.id]).map(c=>({id:c.id,sheet:event.sheets[c.id]}));
+      event.history??=[];
+      event.history.push({at:new Date().toISOString(),id,previous,corrected,archived});
+      event.cleared??={};
+      for(const entry of archived){
+        event.cleared[entry.id]=entry.sheet.version+1;
+        delete event.sheets[entry.id];
+      }
+      event.sheets[id]=corrected;
+      return;
+    }
+    check(!previous?.final,'Este cruce ya está confirmado.',409);
+    const {lineups,names}=rules.formation(players,teams);
+    check(Array.isArray(scores) && [3,4].includes(scores.length),'Cantidad incorrecta de partidos.');
+    scores.forEach((row,i)=>{
+      const goal=i===3?4:5;
+      check(Array.isArray(row) && row.length===2 && row.every(n=>n===null || (Number.isInteger(n)&&n>=0&&n<=goal)) &&
+        !(row[0]===goal && row[1]===goal),'Marcador inválido en el partido '+(i+1)+'.');
+    });
+    const state=rules.summary(scores);
+    check(state.doubles || scores.length===3,'Solo se juega la pareja después de un 2-1.');
+    check(penalties==null || (state.tied && sides.includes(penalties)),'Los penales corresponden a un 2-2.');
+    const sheet={sides,lineups,names,scores,penalties:penalties??null,version:action.version+1};
+    if(type==='validate') {
+      sheet.final=rules.result(scores,penalties,sides);
+      sheet.validatedAt=new Date().toISOString();
+    }
+    event.sheets[id]=sheet;
+  }
+
+  function view(event,catalog,actor) {
+    const admin=actor==='admin';
+    if (!event) return {actor,teams:[],catalog:admin?catalog.map(({id,nombre,players})=>({id,nombre,count:players.length})):[]};
+    const sheets=Object.fromEntries(Object.entries(event.sheets).filter(([,s])=>admin || s.final || s.sides.includes(actor)));
+    const teams=event.teams.map(t=>({...t,players:admin?(catalog.find(c=>c.id===t.id)?.players||[]):[]}));
+    return {teams,sheets,actor,...(admin?{history:event.history||[],cleared:event.cleared||{}}:{})};
+  }
+  // Solo cuentan los partidos efectivamente disputados en la versión vigente.
+  function playerHistory(event,playerId) {
+    if(!event || !playerId)return [];
+    const id=String(playerId);
+    const teams=new Map(event.teams.map(team=>[team.id,team.nombre]));
+    const games=[];
+    const tree=rules.bracket(event.teams,event.sheets);
+    for(const match of tree.matches){
+      const sheet=event.sheets[match.id];
+      if(!sheet?.final || !match.winner)continue;
+      const side=sheet.lineups.findIndex(ids=>ids.includes(id));
+      if(side<0)continue;
+      const slot=sheet.lineups[side].indexOf(id);
+      const pair=slot>=3;
+      const row=sheet.final.scores[pair?3:slot];
+      if(!row)continue;
+      const rival=1-side;
+      games.push({
+        matchId:match.id,stage:match.label,validatedAt:sheet.validatedAt || null,
+        type:pair?'pair':'individual',position:pair?null:slot+1,
+        team:teams.get(sheet.sides[side]),opponentTeam:teams.get(sheet.sides[rival]),
+        partner:pair?sheet.names[side][slot===3?4:3]:null,
+        opponents:pair?sheet.names[rival].slice(3,5):[sheet.names[rival][slot]],
+        score:[row[side],row[rival]],won:row[side]>row[rival],
+        teamScore:[sheet.final.points[side],sheet.final.points[rival]],
+        penalties:sheet.final.penalties ? teams.get(sheet.final.penalties) : null
+      });
+    }
+    if(!games.length)return [];
+    return [{id:'verano-tercera',name:'5 de VERANO',category:'3.ª División',discipline:'Bola 10',games:games.reverse()}];
+  }
+  return {create,update,view,playerHistory};
+});

@@ -362,6 +362,7 @@
   }
 
   function clearResults() {
+    window.LipaPlayerTournaments?.clear();
     if ($summary) {
       $summary.hidden = true;
       $summary.innerHTML = '';
@@ -1053,6 +1054,7 @@
       setStatus('', 'info');
       renderSummary(data);
       renderMatches(Array.isArray(data?.matches) ? data.matches : [], Array.isArray(data?.pairMatches) ? data.pairMatches : []);
+      window.LipaPlayerTournaments?.render(data.player.name, data.tournaments);
     } catch (err) {
       console.error(err);
       setStatus(err?.message || 'No se pudo consultar el jugador.', 'error');
