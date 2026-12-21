@@ -8,19 +8,22 @@
     if (!ok) throw Object.assign(new Error(message), {status});
   }
 
-  function lineup(ids, team, previous = []) {
-    check(Array.isArray(ids) && ids.length === 5 && ids.every(id => typeof id === 'string' && id),
-      'Elegí tres individuales y dos jugadores para la pareja.');
-    check(new Set(ids).size === 5, 'Un jugador no puede repetirse en la misma ronda.');
+  function lineup(ids, team, previous = [], sweep = false) {
+    if(sweep && Array.isArray(ids) && ids.length===5 && ids[3]==='' && ids[4]==='')ids=ids.slice(0,3);
+    const count=sweep && ids?.length===3 ? 3 : 5;
+    check(Array.isArray(ids) && ids.length === count && ids.every(id => typeof id === 'string' && id),
+      sweep?'Elegí los tres jugadores individuales.':'Elegí tres individuales y dos jugadores para la pareja.');
+    check(new Set(ids).size === count, 'Un jugador no puede repetirse en la misma ronda.');
     check(ids.every((id,i) => id===previous[i] || team.players.some(p => p.id === id)), 'Hay jugadores que no pertenecen al plantel activo de ' + team.nombre + '.');
     return ids.slice();
   }
 
-  function formation(players,teams,previous) {
+  function formation(players,teams,previous,scores) {
+    const sweep=Array.isArray(scores) && scores.length===3 && summary(scores).points.includes(3);
     check(Array.isArray(players) && players.length===2,'Falta una formación.');
     check(teams.every(Boolean),'Hay un equipo inactivo.');
-    const lineups=teams.map((team,i)=>lineup(players[i],team,previous?.lineups[i]));
-    check(new Set(lineups.flat()).size===10,'Un jugador figura en los dos equipos.');
+    const lineups=teams.map((team,i)=>lineup(players[i],team,previous?.lineups[i],sweep));
+    check(new Set(lineups.flat()).size===lineups.flat().length,'Un jugador figura en los dos equipos.');
     const names=lineups.map((ids,side)=>ids.map((id,i)=>id===previous?.lineups[side][i]
       ? previous.names[side][i] : teams[side].players.find(p=>p.id===id).nombre));
     return {lineups,names};

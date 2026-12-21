@@ -558,3 +558,34 @@ test('Cola de Verano: las reservas parciales siguen visibles y los cruces inicia
   tournament.update(e,catalog,'admin',{type:'mesa',id,sides:['1','2'],slot:0,mesa:null,piso:null,previous:'arriba-1'});
   assert.ok(!visible());
 });
+
+test('Un 3–0 en cualquiera de los dos sentidos admite solo tres individuales por lado',()=>{
+  for(const scores of [sweep,sweep.map(([a,b])=>[b,a])]){
+    const e=create(),r=request();
+    r.scores=scores;
+    r.players=r.players.map(ids=>ids.slice(0,3));
+    tournament.update(e,catalog,'admin',r);
+    assert.deepEqual(e.sheets[r.id].lineups,r.players);
+    assert.equal(e.sheets[r.id].final.winner,scores[0][0]===5?'1':'2');
+    assert.deepEqual(tournament.playerHistory(e,'4'),[]);
+    const change=correction(e,byTriangles);
+    assert.throws(()=>tournament.update(e,catalog,'admin',change),/pareja/);
+    change.players=request().players;
+    tournament.update(e,catalog,'admin',change);
+    assert.equal(e.sheets[r.id].names[0].length,5);
+  }
+});
+test('Los casilleros vacíos de pareja solo se admiten con tres individuales ganados',()=>{
+  const r=request(),e=create();
+  r.players=r.players.map(ids=>[...ids.slice(0,3),'','']);
+  for(const scores of [split,byTriangles,[[5,0],[5,0],[null,null]]]){
+    assert.throws(()=>tournament.update(e,catalog,'admin',{...r,scores}),/pareja/);
+  }
+  for(const bad of ['','1','999']){
+    const invalid=structuredClone(r);
+    invalid.players[0][2]=bad;
+    assert.throws(()=>tournament.update(e,catalog,'admin',invalid));
+  }
+  tournament.update(e,catalog,'admin',r);
+  assert.deepEqual(e.sheets[r.id].names.map(row=>row.length),[3,3]);
+});

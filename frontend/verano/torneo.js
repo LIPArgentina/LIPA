@@ -63,7 +63,7 @@
     const teams=sides.map(s=>catalog.find(t=>t.id===s));
     if(type==='correct'){
       check(previous?.final,'Solo se puede corregir un resultado validado.',409);
-      const {lineups,names}=rules.formation(players,teams,previous);
+      const {lineups,names}=rules.formation(players,teams,previous,scores);
       const final=rules.result(scores,penalties,sides);
       check(JSON.stringify(lineups)!==JSON.stringify(previous.lineups) ||
         JSON.stringify(scores)!==JSON.stringify(previous.scores) || final.penalties!==previous.penalties,
@@ -92,7 +92,7 @@
       return;
     }
     check(!previous?.final,'Este cruce ya está confirmado.',409);
-    const {lineups,names}=rules.formation(players,teams);
+    const {lineups,names}=rules.formation(players,teams,undefined,scores);
     check(Array.isArray(scores) && [3,4].includes(scores.length),'Cantidad incorrecta de partidos.');
     scores.forEach((row,i)=>{
       const goal=i===3?4:5;

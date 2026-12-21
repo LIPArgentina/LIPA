@@ -156,7 +156,7 @@
     if(state.doubles)text='Se juega la pareja a 4 triángulos.';
     if(needsPenalties)text='2–2 en puntos y '+state.totals.join('–')+' en triángulos. Elegí al ganador por penales.';
     if(winner)text=(editing?'Corrección · ':sheet.final?'Validado · ':'')+
-      outcome(confirmed || {...state,winner,penalties:penalty.value})+(!state.doubles?' · No se juega la pareja':'');
+      outcome(confirmed || {...state,winner,penalties:penalty.value})+(!state.doubles?' · No hace falta cargar la pareja':'');
     $('#progress').textContent=text;
     $('#progress').classList.toggle('done',!!sheet.final && !editing);
   }
@@ -183,7 +183,7 @@
   function showPlayers(container,previous,next){
     next.lineups.forEach((ids,s)=>ids.forEach((id,i)=>{
       if(id===previous.lineups[s][i])return;
-      const before=previous.names[s][i],after=next.names[s][i];
+      const before=previous.names[s][i] || 'Sin asignar',after=next.names[s][i];
       const names=before===after?before+' (#'+previous.lineups[s][i]+') → '+after+' (#'+id+')':before+' → '+after;
       appendText(container,'p',teamName(previous.sides[s])+' · '+positionName(i)+' · '+names,'player-change');
     }));
@@ -310,7 +310,10 @@
     if(locked||busy)return;
     try{
       const request={type,...values()};
-      const formation=Verano.formation(request.players,teams,editing?sheet:undefined);
+      if(Verano.summary(request.scores).points.includes(3)){
+        request.players=request.players.map(ids=>ids.slice(3).every(Boolean)?ids:ids.slice(0,3));
+      }
+      const formation=Verano.formation(request.players,teams,editing?sheet:undefined,request.scores);
       if(type==='save')return load(request);
       const result=Verano.result(request.scores,request.penalties,sides());
       const dialog=$('#confirm');
