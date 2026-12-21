@@ -1054,7 +1054,7 @@
       setStatus('', 'info');
       renderSummary(data);
       renderMatches(Array.isArray(data?.matches) ? data.matches : [], Array.isArray(data?.pairMatches) ? data.pairMatches : []);
-      window.LipaPlayerTournaments?.render(data.player.name, data.tournaments);
+      window.LipaPlayerTournaments?.render(data.player.name, data.tournaments, playerPhotoButtonMarkup(data.player));
     } catch (err) {
       console.error(err);
       setStatus(err?.message || 'No se pudo consultar el jugador.', 'error');
@@ -1219,7 +1219,7 @@
       setStatus('No se pudo consultar el equipo.', 'error');
     });
   });
-  $summary?.addEventListener('click', (ev) => {
+  function handleSummaryClick(ev) {
     const photoButton = ev.target.closest('[data-player-photo]');
     if (photoButton) {
       openPlayerPhoto(photoButton).catch(() => {
@@ -1233,7 +1233,9 @@
       console.error(err);
       setStatus('No se pudo consultar el equipo.', 'error');
     });
-  });
+  }
+  $summary?.addEventListener('click', handleSummaryClick);
+  document.getElementById('tournamentHistory')?.addEventListener('click', handleSummaryClick);
   $playerPhotoClose?.addEventListener('click', closePlayerPhoto);
   $playerPhotoModal?.addEventListener('click', (ev) => {
     if (ev.target?.matches('[data-close-player-photo]')) closePlayerPhoto();

@@ -29,54 +29,71 @@
   }
 
   function gameCard(root,game) {
-    const card=add(root,'article','match-card tournament-game '+(game.won?'win':'loss'));
-    const body=add(card,'div','game-body');
+
+    const cls=game.won?'win':'loss';
+    const card=add(root,'article','match-card '+cls);
+    const head=add(card,'div','match-head');
+    const body=add(head,'div','');
     if(game.type==='singles'){
-      add(body,'p','game-stage',game.stage);
-      add(body,'h4','match-title','Contra '+game.opponents[0]);
+      add(body,'h3','match-title',game.stage);
+      add(body,'p','match-rival','vs '+game.opponents[0]);
     }else{
-    const mode=game.type==='pair'?'Pareja':'Individual '+game.position;
-    add(body,'p','game-stage',game.stage+' · '+mode);
-    add(body,'h4','match-title',game.team+' vs. '+game.opponentTeam);
-    const partner=game.partner?'Con '+game.partner+' · ':'';
-    add(body,'p','game-rivals',partner+'Contra '+game.opponents.join(' y '));
-    let teamResult='Cruce '+game.teamScore.join('–');
-    if(game.teamScore[0]===game.teamScore[1] && game.teamTotals){
-      teamResult+=' · Triángulos '+game.teamTotals.join('–');
-      if(!game.penalties)teamResult+=' · Ganó '+(game.teamTotals[0]>game.teamTotals[1]?game.team:game.opponentTeam)+' por triángulos';
+      const mode=game.type==='pair'?'Pareja':'Individual '+game.position;
+      add(body,'h3','match-title',game.team+' vs. '+game.opponentTeam);
+      add(body,'p','match-rival',game.stage+' · '+mode);
+      const partner=game.partner?'Con '+game.partner+' · ':'';
+      add(body,'p','match-rival',partner+'Contra '+game.opponents.join(' y '));
+      let teamResult='Cruce '+game.teamScore.join('–');
+      if(game.teamScore[0]===game.teamScore[1] && game.teamTotals){
+        teamResult+=' · Triángulos '+game.teamTotals.join('–');
+        if(!game.penalties)teamResult+=' · Ganó '+(game.teamTotals[0]>game.teamTotals[1]?game.team:game.opponentTeam)+' por triángulos';
+      }
+      if(game.penalties)teamResult+=' · Ganó '+game.penalties+' por penales';
+      add(body,'p','match-rival',teamResult);
     }
-    if(game.penalties)teamResult+=' · Ganó '+game.penalties+' por penales';
-    const details=add(body,'div','game-details');
-    add(details,'span','',teamResult);
-    if(game.validatedAt){
-      const time=add(details,'time','','Validado el '+date.format(new Date(game.validatedAt)));
-      time.dateTime=game.validatedAt;
+    add(body,'span','result-pill '+cls,game.won?'Ganado':'Perdido');
+    const stamp=game.validatedAt || game.endedAt;
+    if(stamp && Number.isFinite(Date.parse(stamp))){
+      const time=add(head,'time','match-date',(game.validatedAt?'Validado el ':'')+date.format(new Date(stamp)));
+      time.dateTime=stamp;
     }
-    }
-    const result=add(card,'div','game-score');
-    const score=add(result,'strong','',game.score.join('–'));
-    score.setAttribute('aria-label',game.score[0]+' triángulos a favor y '+game.score[1]+' en contra');
-    add(result,'span','result-pill '+(game.won?'win':'loss'),game.won?'Ganado':'Perdido');
+    const stats=add(card,'div','match-stats');
+    ['a favor','en contra'].forEach((label,i)=>{
+      const stat=add(stats,'div','stat '+(i===Number(!game.won)?cls:''));
+      add(stat,'span','','Triángulos '+label);
+      add(stat,'strong','',game.score[i]);
+    });
   }
 
-  function renderTournament(event) {
+  function renderTournament(event,name,photo){
     const section=add(tournaments,'section','tournament-edition');
-    const header=add(section,'div','tournament-heading');
-    const title=add(header,'div','');
-    add(title,'h3','',event.name);
-    add(title,'p','',event.category+' · '+event.discipline);
-    const counts=add(header,'div','tournament-counts');
+    const header=add(section,'div','summary-box');
+    const player=add(header,'div','summary-player');
+    const title=add(player,'div','summary-player-title');
+    if(photo) title.innerHTML=photo;
+    add(title,'h2','summary-title',name);
+    add(player,'p','summary-meta',event.name);
+    const [discipline,place]=event.discipline.split(' · Puesto ');
+    add(player,'p','summary-meta',event.category+' · '+discipline);
+    const counts=add(header,'div','summary-stats');
     const games=event.games;
     const wins=games.filter(g=>g.won).length;
     const pairs=games.filter(g=>g.type==='pair').length;
     const totals=games.reduce((sum,g)=>[sum[0]+g.score[0],sum[1]+g.score[1]],[0,0]);
-    for(const [label,value] of [['Jugados',games.length],['Individuales',games.length-pairs],['En pareja',pairs],
-        ['Ganados',wins],['Perdidos',games.length-wins],['Triángulos +/−',totals.join(' / ')]]){
-      const item=add(counts,'div','');
+
+    const rate=games.length?Math.round(1000*wins/games.length)/10:0;
+    for(const [label,value,style] of [
+      ['puesto',place||'—','ranking'],['partidos jugados',games.length],
+      ['ganados',wins,'win'],['perdidos',games.length-wins,'loss'],
+      ['triángulos a favor',totals[0],'tri-favor'],['triángulos en contra',totals[1],'tri-contra'],
+      ['efectividad',rate+'%','eff'],['individuales / parejas',(games.length-pairs)+' / '+pairs,'eff']
+    ]){
+      const item=add(counts,'div','summary-count'+(style?' summary-'+style:''));
       add(item,'strong','',value);
       add(item,'span','',label);
     }
-    for(const game of games)gameCard(section,game);
+    const list=add(section,'div','results-list');
+    for(const game of games)gameCard(list,game);
   }
 
   function clear(){
@@ -85,18 +102,18 @@
     activate(league);
   }
 
-  function render(name,events){
+  function render(name,events,photo){
     controls.hidden=false;
     tournaments.replaceChildren();
     const title=add(tournaments,'div','tournament-player');
-    add(title,'h2','summary-title',name);
+    if(!events?.length)add(title,'h2','summary-title',name);
     add(title,'p','summary-meta','Historial de torneos · No suma al ranking ni al RAD de la Superliga.');
     if(!Array.isArray(events)){
       add(tournaments,'p','status-box','No se pudo consultar el historial de torneos de este jugador.');
     }else if(!events.length){
       add(tournaments,'p','status-box','Este jugador todavía no tiene partidos de torneos validados.');
     }else{
-      for(const event of events)renderTournament(event);
+      for(const event of events)renderTournament(event,name,photo);
     }
   }
   window.LipaPlayerTournaments={render,clear};
