@@ -146,7 +146,7 @@
       document.querySelectorAll('select.match-table').forEach(el=>el.disabled=true);
       let error;
       try{
-        data=await veranoApi({type:'mesa',resetRevision:data.resetRevision,slot,id:match.id,sides:[match.a,match.b],
+        data=await veranoApi({type:'mesa',drawEpoch:data.drawEpoch,resetRevision:data.resetRevision,slot,id:match.id,sides:[match.a,match.b],
           previous:code(current),piso:piso||null,mesa:n?Number(n):null});
       }catch(e){
         error=e.message;
@@ -483,15 +483,24 @@
     };
     $('#setup').onsubmit=e=>{
       e.preventDefault();
-      if(confirm('¿Crear la grilla con '+n+' equipos y cerrar las inscripciones?'))load({type:'create',order:order()});
+      if(confirm('¿Crear la grilla con '+n+' equipos y cerrar las inscripciones?'))load({type:'create',drawEpoch:data.drawEpoch,order:order()});
     };
   }
 
   const resetDialog=$('#resetDialog'),confirmReset=$('#confirmReset'),cancelReset=$('#cancelReset');
-  let resetting=false;
-  $('#resetGrid').onclick=()=>{
+  let resetting=false,cancellingDraw=false;
+  $('#resetGrid').onclick=()=>showReset(false);
+  $('#cancelDraw').onclick=()=>showReset(true);
+  function showReset(cancelDraw){
     if(savingTable || !state || data.actor!=='admin')return;
     requestVersion++;
+    cancellingDraw=cancelDraw;
+    $('#resetTitle').textContent=cancelDraw?'¿Cancelar el sorteo de 5 de Verano?':'¿Vaciar la grilla de 5 de Verano?';
+    $('#resetKeep').textContent=cancelDraw
+      ?'Se perderá el orden del sorteo. Volverás a Inscripciones para agregar o quitar equipos y sortear de nuevo. Se conservan los inscriptos, contactos, pagos y señas.'
+      :'Se conservan las inscripciones, los pagos, las señas, los equipos y el orden del sorteo.';
+    cancelReset.textContent=cancelDraw?'Volver':'Cancelar';
+    confirmReset.textContent=cancelDraw?'Sí, cancelar sorteo':'Sí, vaciar grilla';
     const sheets=Object.values(data.sheets);
     const validated=sheets.filter(s=>s.final).length;
     $('#resetSummary').textContent='Se eliminarán todos los resultados y borradores. Planillas validadas: '+validated+' · Borradores: '+(sheets.length-validated)+'.';
@@ -507,7 +516,11 @@
     resetting=true;
     confirmReset.disabled=cancelReset.disabled=true;
     try{
-      const next=await veranoApi({type:'reset',confirm:true,revision:data.revision});
+      const next=await veranoApi({type:cancellingDraw?'cancelDraw':'reset',drawEpoch:data.drawEpoch,confirm:true,revision:data.revision});
+      if(cancellingDraw){
+        location.replace('./inscripciones.html');
+        return;
+      }
       data=next;
       offset=(data.serverTime||Date.now())-Date.now();
       highlight=null;
@@ -539,10 +552,15 @@
       data=next;
       offset=(data.serverTime||Date.now())-Date.now();
       $('#registrationLink').hidden=data.actor!=='admin';
-      if(!data.teams.length){if(setupChanged)setup();return;}
+      if(!data.teams.length){
+        if(state){location.replace('./inscripciones.html');return;}
+        if(setupChanged)setup();
+        return;
+      }
       $('.toolbar').hidden=false;
       $('#openMatches').disabled=false;
       $('#resetGrid').hidden=data.actor!=='admin' || !Number.isInteger(data.revision);
+      $('#cancelDraw').hidden=$('#resetGrid').hidden || !Number.isInteger(data.drawEpoch);
       if(changed)render();
       if(first){
         fit();

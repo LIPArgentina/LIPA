@@ -360,6 +360,7 @@ async function apiFixture(t){
       team:team.id,display_name:team.nombre,slug_uid:'equipo'+team.id,player:p.id,nombre:p.nombre,
       captain:' Capitán '+team.id+' ',phone:'Ubicación de la sala',activo:team.id!=='16'
     })))};
+    if(sql.startsWith('DELETE FROM verano_equipos WHERE torneo=$1')){store.delete(args[0]);return {rows:[]};}
     if(sql.includes('SELECT datos'))return {rows:store.has(args[0])?[{datos:JSON.parse(store.get(args[0]))}]:[]};
     if(sql.startsWith('INSERT')||sql.startsWith('UPDATE')){
       if(!sql.includes('DO NOTHING')||!store.has(args[0]))store.set(args[0],args[1]);
@@ -702,4 +703,38 @@ test('Inscripciones: seña del 50 %, pago completo y vuelta a pendiente después
   const pending=(await submit({...change,version:4})).data.entries[0];
   assert.equal(pending.paid,false);
   assert.equal(pending.deposit50,undefined);
+});
+
+test('Cancelar sorteo reabre las bajas, conserva pagos y protege el sorteo nuevo',async t=>{
+  const {call,admin,team,store}=await apiFixture(t);
+  const submit=body=>call(admin,body,'/inscripciones');
+  const org={role:'torneo',slug:'5-de-verano',torneoOrganizadorId:12};
+  for(const [version,paid] of ['deposit',true,false].entries())
+    assert.equal((await submit({...signup,id:String(version+1),version,paid})).status,200);
+  const entries=(await submit()).data.entries;
+  const create={type:'create',order:['1','2','3']};
+  assert.equal((await call(admin,create)).status,200);
+  const cancel={type:'cancelDraw',confirm:true,revision:0,drawEpoch:0};
+  assert.equal((await call(team,cancel)).status,403);
+  assert.equal((await call(admin,{...cancel,confirm:false})).status,422);
+  assert.equal((await call(org,{...cancel,revision:1})).status,409);
+  assert.equal((await submit()).data.drawn,true);
+  const result=await call(org,cancel);
+  assert.equal(result.status,200);
+  assert.equal(result.data.drawEpoch,1);
+  assert.equal(store.has('verano-tercera'),false);
+  const list=(await submit()).data;
+  assert.deepEqual(list.entries,entries);
+  assert.equal(list.drawn,false);
+  assert.equal((await submit({type:'remove',version:list.version,id:'3'})).status,200);
+  const redraw={...create,order:['1','2']};
+  assert.equal((await call(admin,redraw)).status,409);
+  assert.equal((await call(admin,{...redraw,drawEpoch:1})).status,200);
+  assert.equal((await call(admin,cancel)).status,409);
+  const sheet={...request(),id:'mx-k0-0',scores:byTriangles};
+  assert.equal((await call(admin,sheet)).status,409);
+  assert.equal((await call(admin,{...sheet,drawEpoch:1})).status,200);
+  assert.equal((await call(admin,{...cancel,drawEpoch:1})).status,409);
+  assert.equal((await call(admin,{...cancel,drawEpoch:1,revision:1})).status,200);
+  assert.deepEqual((await submit()).data.entries,entries.slice(0,2));
 });

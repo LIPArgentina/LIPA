@@ -116,7 +116,7 @@
       return v===''?null:Number(v);
     }));
     if(!Verano.summary(scores,mandatory()).doubles)scores.pop();
-    return {players,scores,penalties:penalty.value || null,sides:sides(),id:match.id,version:sheet.version ?? data.cleared?.[match.id] ?? 0};
+    return {drawEpoch:data.drawEpoch,players,scores,penalties:penalty.value || null,sides:sides(),id:match.id,version:sheet.version ?? data.cleared?.[match.id] ?? 0};
   }
 
   function calculate() {

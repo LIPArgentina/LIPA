@@ -73,8 +73,9 @@ module.exports = function veranoRoutes(pool = require('../../db')) {
       const write=req.method==='POST';
       await client.query('BEGIN');
       const creating=write && !signup && req.body?.type==='create';
+      const cancelling=write && !signup && req.body?.type==='cancelDraw';
       let list;
-      if(signup || creating)list=await loadList(client,write);
+      if(signup || creating || cancelling)list=await loadList(client,write);
       const {rows}=await client.query('SELECT datos FROM verano_equipos WHERE torneo=$1'+(write?' FOR UPDATE':''),[key]);
       let event=rows[0]?.datos;
       const teams=await catalog(client);
@@ -100,13 +101,28 @@ module.exports = function veranoRoutes(pool = require('../../db')) {
       }
       if(write) {
         const action=req.body || {};
-        if (action.type==='create') {
+        // Ambos cambios de sorteo toman primero el bloqueo de inscripciones.
+        check((action.drawEpoch??0)===((creating?list:event)?.drawEpoch??0),
+          'Cambió el sorteo. Actualizá la página.',409);
+        if(cancelling){
+          check(actor==='admin','Solo la Comisión puede cancelar el sorteo.',403);
+          check(event && Array.isArray(list.entries) && list.entries.length>0,
+            'No hay un sorteo con inscripciones para cancelar.',409);
+          check(action.confirm===true,'Confirmá la cancelación del sorteo.');
+          check(action.revision===(event.revision??0),'La grilla cambió. Revisala antes de cancelar el sorteo.',409);
+          list.version++;
+          list.drawEpoch=(event.drawEpoch??0)+1;
+          await client.query('UPDATE verano_equipos SET datos=$2::jsonb, actualizado=now() WHERE torneo=$1',[listKey,JSON.stringify(list)]);
+          await client.query('DELETE FROM verano_equipos WHERE torneo=$1',[key]);
+          event=null;
+        }else if (action.type==='create') {
           check(actor==='admin','Solo la Comisión puede crear la grilla.',403);
           check(!event,'Ya existe una grilla de verano.',409);
           const eligible=registrations.eligible(list,teams);
           check(eligible.length===list.entries.length && action.order?.length===eligible.length,
             'La lista de inscriptos cambió. Revisá el sorteo.',409);
           event=tournament.create(action.order,eligible);
+          event.drawEpoch=list.drawEpoch??0;
           await client.query('INSERT INTO verano_equipos(torneo,datos) VALUES($1,$2::jsonb)',[key,JSON.stringify(event)]);
         } else {
           check(event,'Primero creá la grilla.',409);
@@ -114,8 +130,9 @@ module.exports = function veranoRoutes(pool = require('../../db')) {
           await client.query('UPDATE verano_equipos SET datos=$2::jsonb, actualizado=now() WHERE torneo=$1',[key,JSON.stringify(event)]);
         }
       }
-      if(!event)list=await loadList(client,false);
+      if(!event && !list)list=await loadList(client,false);
       const response=tournament.view(event,event?teams:registrations.eligible(list,teams),actor);
+      if(manages)response.drawEpoch=(event||list).drawEpoch??0;
       if(manages && event)response.enabledTables=enabledTables;
       if(!event)response.registered=list.entries.length;
       await client.query('COMMIT');
