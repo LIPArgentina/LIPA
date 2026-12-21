@@ -639,3 +639,43 @@ test('Se puede corregir un 3–0 de Clasificación anterior sin inventar una par
   tournament.update(e,catalog,'admin',correction(e,[[5,0],[5,0],[5,0]],null,m.id));
   assert.deepEqual(e.sheets[m.id].final.points,[3,0]);
 });
+
+test('Vaciar exige confirmación y revisión vigente, conserva sorteo y elimina todo el historial',async t=>{
+  const {call,admin,team,store}=await apiFixture(t);
+  const e=played(27),original=structuredClone(e.teams);
+  tournament.update(e,catalog,'admin',correction(e,tied,'2'));
+  store.set('verano-tercera',JSON.stringify(e));
+  store.set('verano-tercera:inscripciones',JSON.stringify({version:1,entries:[{id:'1',paid:true}]}));
+  const registrations=store.get('verano-tercera:inscripciones');
+  const action={type:'reset',revision:e.revision,confirm:true};
+  assert.equal((await call(team,action)).status,403);
+  assert.equal((await call(admin,{...action,confirm:false})).status,422);
+  assert.equal((await call(admin,{...action,revision:0})).status,409);
+  assert.deepEqual(JSON.parse(store.get('verano-tercera')),e);
+  const result=await call({role:'torneo',slug:'5-de-verano',torneoOrganizadorId:12},action);
+  assert.equal(result.status,200);
+  const clean=JSON.parse(store.get('verano-tercera'));
+  assert.deepEqual(clean.teams,original);
+  assert.deepEqual(clean.sheets,{});
+  assert.equal(clean.history,undefined);
+  assert.deepEqual(tournament.playerHistory(clean,'1'),[]);
+  assert.equal(store.get('verano-tercera:inscripciones'),registrations);
+  assert.equal((await call(admin,action)).status,409);
+  assert.equal((await call(admin,request())).status,409);
+  const version=clean.cleared[request().id];
+  assert.equal((await call(admin,{...request(),version})).status,200);
+});
+test('Vaciar reinicia mesas, tiempos y borradores y rechaza operaciones anteriores',()=>{
+  const e=create(),update=a=>tournament.update(e,catalog,'admin',a);
+  const r=request(),a={type:'mesa',id:r.id,sides:r.sides,previous:'',piso:'arriba',mesa:1,slot:0};
+  for(let i=0;i<3;i++)update({...a,slot:i,mesa:i+1});
+  update({...r,type:'save'});
+  assert.ok(e.startedAt[r.id]);
+  update({type:'reset',confirm:true,revision:e.revision});
+  assert.equal(e.mesas,undefined);
+  assert.equal(e.startedAt,undefined);
+  assert.deepEqual(e.sheets,{});
+  assert.equal(rules.pendingMatches(rules.bracket(e.teams,e.sheets),e).ready.length,8);
+  assert.throws(()=>update(a),{status:409});
+  update({...a,resetRevision:e.resetRevision});
+});

@@ -146,7 +146,7 @@
       document.querySelectorAll('select.match-table').forEach(el=>el.disabled=true);
       let error;
       try{
-        data=await veranoApi({type:'mesa',slot,id:match.id,sides:[match.a,match.b],
+        data=await veranoApi({type:'mesa',resetRevision:data.resetRevision,slot,id:match.id,sides:[match.a,match.b],
           previous:code(current),piso:piso||null,mesa:n?Number(n):null});
       }catch(e){
         error=e.message;
@@ -487,8 +487,47 @@
     };
   }
 
+  const resetDialog=$('#resetDialog'),confirmReset=$('#confirmReset'),cancelReset=$('#cancelReset');
+  let resetting=false;
+  $('#resetGrid').onclick=()=>{
+    if(savingTable || !state || data.actor!=='admin')return;
+    requestVersion++;
+    const sheets=Object.values(data.sheets);
+    const validated=sheets.filter(s=>s.final).length;
+    $('#resetSummary').textContent='Se eliminarán todos los resultados y borradores. Planillas validadas: '+validated+' · Borradores: '+(sheets.length-validated)+'.';
+    $('#resetError').textContent='';
+    confirmReset.disabled=false;
+    resetDialog.showModal();
+  };
+  resetDialog.oncancel=e=>{if(resetting)e.preventDefault();};
+  cancelReset.onclick=()=>resetDialog.close();
+  resetDialog.onclose=()=>load();
+  confirmReset.onclick=async()=>{
+    if(resetting || !resetDialog.open)return;
+    resetting=true;
+    confirmReset.disabled=cancelReset.disabled=true;
+    try{
+      const next=await veranoApi({type:'reset',confirm:true,revision:data.revision});
+      data=next;
+      offset=(data.serverTime||Date.now())-Date.now();
+      highlight=null;
+      render();
+      resetDialog.close();
+      const notice=$('#notice');
+      notice.textContent='Grilla vaciada. Se conservaron los equipos y el sorteo.';
+      notice.hidden=false;
+      clearTimeout(noticeTimer);
+      noticeTimer=setTimeout(()=>{notice.hidden=true;},5000);
+    }catch(error){
+      $('#resetError').textContent=error.message+' Cerrá esta ventana y revisá la grilla.';
+    }finally{
+      resetting=false;
+      cancelReset.disabled=false;
+    }
+  };
+
   async function load(action){
-    if(loading || dialog.open || savingTable)return;
+    if(loading || dialog.open || resetDialog.open || savingTable)return;
     const version=++requestVersion;
     loading=true;
     try{
@@ -503,6 +542,7 @@
       if(!data.teams.length){if(setupChanged)setup();return;}
       $('.toolbar').hidden=false;
       $('#openMatches').disabled=false;
+      $('#resetGrid').hidden=data.actor!=='admin' || !Number.isInteger(data.revision);
       if(changed)render();
       if(first){
         fit();

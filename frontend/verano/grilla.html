@@ -50,6 +50,14 @@
     .elapsed{text-align:center;font:700 11px/15px Arial,sans-serif;color:#88e6b3;font-variant-numeric:tabular-nums}
     .elapsed.done{color:#e8cf87}
     .match .found,.match-call select.found{outline:3px solid #ffda48;outline-offset:1px;box-shadow:0 0 14px #ffcb4277}
+    #resetGrid{color:#ffb4ac;border-color:#914e47;background:#261717}
+    #resetDialog{box-sizing:border-box;width:min(450px,94vw);padding:22px;color:#fff5d8;background:#14161b;border:1px solid #896b39;border-radius:12px;line-height:1.5;font-size:14px}
+    #resetDialog::backdrop{background:#030508c9}
+    #resetDialog h2{margin:0;color:#ffda68;font-size:19px}
+    #resetDialog footer{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+    #resetDialog button{padding:10px 14px;border-radius:7px;border:1px solid #827454;background:#22252c;color:white;font-weight:700}
+    #resetDialog #confirmReset{background:#a22f27;border-color:#de655a}
+    #resetError{color:#ffb4ac}
     #finder{width:min(420px,94vw);padding:18px;color:#fff5d8;background:#11151b;border:1px solid #95783c;border-radius:12px}
     #finder::backdrop{background:#030508b8}
     #finder h2{font-size:18px;color:#ffda68;margin:4px 0 16px}
@@ -79,7 +87,7 @@
     <nav><a id="registrationLink" href="./inscripciones.html" hidden>Inscripciones</a><span id="groupLinks"></span><a id="finalLink" href="#finalSection" hidden>Eliminación directa</a><button id="openMatches" aria-haspopup="dialog" disabled>Lista de espera</button></nav>
   </header>
   <main>
-    <div class="toolbar"><div class="view-controls"><button id="findPlayer" aria-haspopup="dialog">BUSCAR JUGADOR</button><button id="findTable" aria-haspopup="dialog">BUSCAR MESA</button><button id="viewToggle">VER SIMPLE</button><button id="fitView">AJUSTAR</button><label>Zoom <input id="zoom" type="range" min="35" max="120" value="100"><output id="zoomValue">100%</output></label></div></div>
+    <div class="toolbar"><div class="view-controls"><button id="findPlayer" aria-haspopup="dialog">BUSCAR JUGADOR</button><button id="findTable" aria-haspopup="dialog">BUSCAR MESA</button><button id="viewToggle">VER SIMPLE</button><button id="fitView">AJUSTAR</button><label>Zoom <input id="zoom" type="range" min="35" max="120" value="100"><output id="zoomValue">100%</output></label><button id="resetGrid" hidden aria-haspopup="dialog">VACIAR GRILLA</button></div></div>
     <div class="savebar" id="status" role="status">Cargando grilla…</div>
     <form id="setup" hidden>
       <h2>Orden del sorteo</h2>
@@ -92,6 +100,14 @@
       <section id="finalSection" class="bracket-section"><div class="section-heading"><div><small>FASE DEFINITIVA · SIN SEGUNDA OPORTUNIDAD</small><h2>Eliminación directa</h2></div><span class="badge" id="finalCount"></span></div><div class="board-scroll"><div id="finalFrame" class="board-frame"><div id="finalBoard" class="board"></div></div></div></section>
     </div>
   </main>
+  <dialog id="resetDialog" aria-labelledby="resetTitle" aria-describedby="resetSummary resetDetail">
+    <h2 id="resetTitle">¿Vaciar la grilla de 5 de Verano?</h2>
+    <p id="resetSummary"></p>
+    <p id="resetDetail">Se borrarán también las correcciones y los partidos del historial de jugadores de este torneo. Se liberarán las mesas y se reiniciarán los tiempos. <strong>Esta acción no se puede deshacer.</strong></p>
+    <p>Se conservan las inscripciones, los pagos, los equipos y el orden del sorteo.</p>
+    <div id="resetError" role="alert"></div>
+    <footer><button id="cancelReset" autofocus>Cancelar</button><button id="confirmReset">Sí, vaciar grilla</button></footer>
+  </dialog>
   <dialog id="finder" aria-labelledby="findTitle">
     <form method="dialog"><button aria-label="Cerrar">Cerrar</button></form>
     <h2 id="findTitle"></h2>
@@ -120,5 +136,5 @@
   <script src="./reglas.js?v=5-verano-9"></script>
   <script src="./api.js?v=5-verano-1"></script>
   <script src="../torneos/mesas.js?v=1"></script>
-  <script src="./grilla.js?v=5-verano-9"></script>
+  <script src="./grilla.js?v=5-verano-10"></script>
 </body></html>

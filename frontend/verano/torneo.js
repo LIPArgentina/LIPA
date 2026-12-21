@@ -23,7 +23,29 @@
   }
 
   function update(event,catalog,actor,action,enabledTables=null) {
-    check(actor==='admin','Solo la Comisión puede editar la planilla.',403);
+    check(actor==='admin','Solo la Comisión puede modificar la grilla.',403);
+    const revision=event.revision??0;
+    if(action.type==='reset'){
+      check(action.confirm===true,'Confirmá que querés vaciar la grilla.');
+      check(action.revision===revision,'La grilla cambió. Actualizá y revisá los cambios antes de vaciarla.',409);
+      // Invalidar también planillas abiertas que nunca se guardaron.
+      const cleared={...event.cleared};
+      for(const m of rules.bracket(event.teams,event.sheets).matches){
+        cleared[m.id]=(event.sheets[m.id]?.version??cleared[m.id]??0)+1;
+      }
+      event.cleared=cleared;
+      event.sheets={};
+      delete event.history;
+      delete event.mesas;
+      delete event.startedAt;
+      event.resetRevision=revision+1;
+    }else{
+      updateMatch(event,catalog,action,enabledTables);
+    }
+    event.revision=revision+1;
+  }
+
+  function updateMatch(event,catalog,action,enabledTables){
     const {id,type,players,scores,penalties}=action;
     check(['save','validate','correct','mesa'].includes(type),'Acción inválida.');
     const tree=rules.bracket(event.teams,event.sheets);
@@ -31,6 +53,7 @@
     check(match?.a && match.b,'Los dos equipos deben estar definidos.',409);
     const sides=[match.a,match.b];
     if(type==='mesa'){
+      check((action.resetRevision??0)===(event.resetRevision??0),'La grilla se vació. Actualizá la página.',409);
       check(!match.winner && !match.bye && sides.every((s,i)=>s===action.sides?.[i]),
         'Cambió el cruce. Actualizá la grilla.',409);
       const active=mesas.active(event.mesas,tree);
@@ -118,7 +141,7 @@
     if (!event) return {actor,teams:[],catalog:admin?catalog.map(({id,nombre,players})=>({id,nombre,count:players.length})):[]};
     const sheets=Object.fromEntries(Object.entries(event.sheets).filter(([,s])=>admin || s.final || s.sides.includes(actor)));
     const teams=event.teams.map(t=>({...t,players:admin?(catalog.find(c=>c.id===t.id)?.players||[]):[]}));
-    return {teams,sheets,actor,startedAt:event.startedAt||{},serverTime:Date.now(),mesas:Object.fromEntries(Object.entries(event.mesas||{}).map(([id,t])=>[id,slots(t)])),...(admin?{history:event.history||[],cleared:event.cleared||{}}:{})};
+    return {teams,sheets,actor,startedAt:event.startedAt||{},serverTime:Date.now(),mesas:Object.fromEntries(Object.entries(event.mesas||{}).map(([id,t])=>[id,slots(t)])),...(admin?{revision:event.revision??0,resetRevision:event.resetRevision??0,history:event.history||[],cleared:event.cleared||{}}:{})};
   }
   // Solo cuentan los partidos efectivamente disputados en la versión vigente.
   function playerHistory(event,playerId) {
