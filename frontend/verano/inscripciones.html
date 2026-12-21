@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Inscripciones · 5 de VERANO | LIPA</title>
   <link rel="icon" href="../logo_liga.png">
-  <link rel="stylesheet" href="./inscripciones.css?v=5-verano-1">
+  <link rel="stylesheet" href="./inscripciones.css?v=5-verano-2">
 </head>
 <body>
   <header>
@@ -30,10 +30,11 @@
         <label>Equipo<select id="team" required disabled><option value="">Cargando equipos…</option></select></label>
         <label>Nombre del capitán<input id="captain" required maxlength="100" placeholder="Nombre y apellido" disabled></label>
         <label>WhatsApp del capitán<input type="tel" id="contact" maxlength="32" required placeholder="Código de área y número" disabled></label>
-        <fieldset disabled><legend>¿Pagó?</legend>
+        <fieldset disabled><legend>Estado del pago</legend>
           <div class="switch">
-            <label><input type="radio" name="paid" value="yes"><span>Sí</span></label>
-            <label><input type="radio" name="paid" value="no" checked><span>No</span></label>
+            <label><input type="radio" name="paid" value="no" checked><span>Pendiente</span></label>
+            <label><input type="radio" name="paid" value="deposit"><span>Seña 50 %</span></label>
+            <label><input type="radio" name="paid" value="yes"><span>Pagado</span></label>
           </div>
         </fieldset>
         <button class="primary" id="submit" disabled>Inscribir equipo</button>
@@ -49,6 +50,7 @@
         <div id="filters" role="group" aria-label="Filtrar por pago">
           <button data-filter="all" aria-pressed="true">Todos <b>0</b></button>
           <button data-filter="yes" aria-pressed="false">Pagados <b>0</b></button>
+          <button data-filter="deposit" aria-pressed="false">Seña 50 % <b>0</b></button>
           <button data-filter="no" aria-pressed="false">Pendientes <b>0</b></button>
         </div>
         <input type="search" id="search" aria-label="Buscar equipo o capitán" placeholder="Buscar equipo o capitán">
@@ -82,6 +84,6 @@
   <script src="../config.js"></script>
   <script src="./api.js?v=5-verano-1"></script>
   <script src="./cuenta.js"></script>
-  <script src="./inscripciones.js?v=5-verano-1"></script>
+  <script src="./inscripciones.js?v=5-verano-2"></script>
 </body>
 </html>

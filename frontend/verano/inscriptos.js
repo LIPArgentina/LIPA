@@ -36,8 +36,9 @@
       requireValue(captain.length>=2 && captain.length<=100 && /\p{L}/u.test(captain),'Ingresá el nombre del capitán.');
       requireValue(contact.length<=32 && /^\+?[\d ()-]+$/.test(contact) && /^\d{7,15}$/.test(contact.replace(/\D/g,'')),
         'Ingresá un teléfono de 7 a 15 dígitos.');
-      requireValue(typeof paid==='boolean','Indicá si el equipo pagó.');
-      const entry={id,nombre:team?.nombre||prior.nombre,captain,contact,paid};
+      requireValue(typeof paid==='boolean' || paid==='deposit','Indicá el estado del pago.');
+      const entry={id,nombre:team?.nombre||prior.nombre,captain,contact,paid:paid===true};
+      if(paid==='deposit')entry.deposit50=true;
       if(prior)list.entries[index]=entry;
       else list.entries.push(entry);
     }

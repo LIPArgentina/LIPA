@@ -2,6 +2,7 @@
   'use strict';
   const $=selector=>document.querySelector(selector);
   const form=$('#form'),team=$('#team'),status=$('#status');
+  const payment=entry=>entry.paid?'yes':entry.deposit50?'deposit':'no';
   const filters=[...document.querySelectorAll('#filters button')];
   const normalize=value=>value.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
   let data,editing=null,filter='all',busy=false,removing=null;
@@ -61,7 +62,7 @@
       team.value=editing.id;
       $('#captain').value=editing.captain;
       $('#contact').value=editing.contact;
-      form.elements.paid.value=editing.paid?'yes':'no';
+      form.elements.paid.value=payment(editing);
     }
     $('#title').textContent=editing?'Editar inscripción':data.drawn?'Grilla creada':'Inscribir equipo';
     const link=$('#drawLink');
@@ -85,8 +86,8 @@
       tr.insertCell().textContent=text;
     }
     const badge=document.createElement('span');
-    badge.className='badge'+(entry.paid?' paid':'');
-    badge.textContent=entry.paid?'Pagado':'Pendiente';
+    badge.className='badge'+(entry.paid?' paid':entry.deposit50?' deposit':'');
+    badge.textContent=entry.paid?'Pagado':entry.deposit50?'Seña 50 %':'Pendiente';
     tr.insertCell().append(badge);
     const box=document.createElement('div');
     box.className='actions';
@@ -113,9 +114,10 @@
   }
   function render(){
     if(!data)return;
-    const n=data.entries.length,paid=data.entries.filter(t=>t.paid).length;
+    const n=data.entries.length;
     $('#count').textContent=n+(n===1?' equipo':' equipos');
-    const counts={all:n,yes:paid,no:n-paid};
+    const counts={all:n,yes:0,deposit:0,no:0};
+    for(const entry of data.entries)counts[payment(entry)]++;
     for(const button of filters){
       button.setAttribute('aria-pressed',String(filter===button.dataset.filter));
       button.querySelector('b').textContent=counts[button.dataset.filter];
@@ -123,7 +125,7 @@
     const query=normalize($('#search').value.trim());
     $('#rows').replaceChildren();
     data.entries.forEach((entry,index)=>{
-      if(filter!=='all' && entry.paid!==(filter==='yes'))return;
+      if(filter!=='all' && payment(entry)!==filter)return;
       if(normalize(entry.nombre+' '+entry.captain).includes(query))addRow(entry,index);
     });
     $('#empty').hidden=!!$('#rows').childElementCount;
@@ -168,7 +170,7 @@
     e.preventDefault();
     if(busy||!data)return;
     request({type:editing?'edit':'add',version:data.version,id:team.value,
-      captain:$('#captain').value.trim(),contact:$('#contact').value.trim(),paid:form.elements.paid.value==='yes'});
+      captain:$('#captain').value.trim(),contact:$('#contact').value.trim(),paid:form.elements.paid.value==='deposit'?'deposit':form.elements.paid.value==='yes'});
   };
   request();
 })();

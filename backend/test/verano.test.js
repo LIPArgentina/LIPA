@@ -680,3 +680,26 @@ test('Vaciar reinicia mesas, tiempos y borradores y rechaza operaciones anterior
   assert.throws(()=>update(a),{status:409});
   update({...a,resetRevision:e.resetRevision});
 });
+
+test('Inscripciones: seña del 50 %, pago completo y vuelta a pendiente después del sorteo',async t=>{
+  const {call,admin,team}=await apiFixture(t);
+  const submit=body=>call(admin,body,'/inscripciones');
+  assert.equal((await submit({...signup,paid:'deposit'})).status,200);
+  await submit({...signup,id:'2',version:1,paid:true});
+  const list=(await submit()).data;
+  assert.equal(list.entries[0].paid,false);
+  assert.equal(list.entries[0].deposit50,true);
+  assert.equal(list.entries[1].paid,true);
+  assert.equal((await call(admin,{type:'create',order:['1','2']})).status,200);
+  assert.doesNotMatch(JSON.stringify((await call(team)).data),/deposit50|paid/);
+  const change={...signup,type:'edit',version:2};
+  assert.equal((await submit({...change,paid:'25%'})).status,422);
+  const full=(await submit({...change,paid:true})).data.entries[0];
+  assert.equal(full.paid,true);
+  assert.equal(full.deposit50,undefined);
+  assert.equal((await submit({...change,paid:'deposit'})).status,409);
+  assert.equal((await submit({...change,version:3,paid:'deposit'})).data.entries[0].deposit50,true);
+  const pending=(await submit({...change,version:4})).data.entries[0];
+  assert.equal(pending.paid,false);
+  assert.equal(pending.deposit50,undefined);
+});
