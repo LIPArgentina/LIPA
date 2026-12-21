@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Inscripciones · 5 de VERANO | LIPA</title>
   <link rel="icon" href="../logo_liga.png">
-  <link rel="stylesheet" href="./inscripciones.css?v=5-verano-2">
+  <link rel="stylesheet" href="./inscripciones.css?v=5-verano-3">
 </head>
 <body>
   <header>
@@ -30,6 +30,7 @@
         <label>Equipo<select id="team" required disabled><option value="">Cargando equipos…</option></select></label>
         <label>Nombre del capitán<input id="captain" required maxlength="100" placeholder="Nombre y apellido" disabled></label>
         <label>WhatsApp del capitán<input type="tel" id="contact" maxlength="32" required placeholder="Código de área y número" disabled></label>
+        <label>Zona<select id="zone" required disabled><option value="">Elegir zona</option><option value="amba-sur">AMBA y SUR</option><option value="oeste-norte">OESTE y NORTE</option></select></label>
         <fieldset disabled><legend>Estado del pago</legend>
           <div class="switch">
             <label><input type="radio" name="paid" value="no" checked><span>Pendiente</span></label>
@@ -43,9 +44,10 @@
     </section>
     <section class="panel">
       <div class="heading">
-        <h2>Equipos inscriptos</h2>
+        <h2>Equipos inscriptos</h2><button id="cancelDraw" class="danger" hidden aria-haspopup="dialog">Cancelar sorteo</button>
         <div class="capacity"><strong id="count">—</strong></div>
       </div>
+      <p id="zoneCounts"></p>
       <div class="tools">
         <div id="filters" role="group" aria-label="Filtrar por pago">
           <button data-filter="all" aria-pressed="true">Todos <b>0</b></button>
@@ -56,7 +58,7 @@
         <input type="search" id="search" aria-label="Buscar equipo o capitán" placeholder="Buscar equipo o capitán">
       </div>
       <table aria-label="Equipos inscriptos">
-        <thead><tr><th>N.º</th><th>Equipo</th><th>Capitán</th><th>WhatsApp</th><th>Pago</th><th>Acciones</th></tr></thead>
+        <thead><tr><th>N.º</th><th>Equipo</th><th>Capitán</th><th>WhatsApp</th><th>Zona</th><th>Pago</th><th>Acciones</th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
       <p id="empty">Cargando inscripciones…</p>
@@ -66,6 +68,13 @@
       <div id="clubs"></div>
     </details>
   </main>
+  <dialog id="drawDialog" aria-labelledby="drawTitle">
+    <h2 id="drawTitle">¿Cancelar el sorteo?</h2>
+    <p id="drawTotals"></p>
+    <p>Se eliminarán la grilla, el orden del sorteo, los resultados, los borradores, las correcciones y el historial de partidos de Verano. Se liberarán las mesas y se reiniciarán los tiempos. <strong>No se puede deshacer.</strong></p>
+    <p>Se conservan los equipos inscriptos, las zonas, los contactos, los pagos y las señas. Podrás agregar o quitar equipos y volver a sortear.</p>
+    <form method="dialog"><button value="back" autofocus>Volver</button><button id="confirmDrawCancel" type="button" class="danger">Sí, cancelar sorteo</button></form>
+  </dialog>
   <dialog id="confirm">
     <h2>Quitar inscripción</h2>
     <p id="question"></p>
@@ -84,6 +93,6 @@
   <script src="../config.js"></script>
   <script src="./api.js?v=5-verano-1"></script>
   <script src="./cuenta.js"></script>
-  <script src="./inscripciones.js?v=5-verano-2"></script>
+  <script src="./inscripciones.js?v=5-verano-3"></script>
 </body>
 </html>

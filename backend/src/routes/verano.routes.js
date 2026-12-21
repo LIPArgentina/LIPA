@@ -2,7 +2,7 @@ const express = require('express');
 const {readOptionalUser} = require('../middleware/auth');
 const tournament = require('../../../frontend/verano/torneo');
 const registrations = require('../../../frontend/verano/inscriptos');
-const {check} = require('../../../frontend/verano/reglas');
+const {check,checkZones} = require('../../../frontend/verano/reglas');
 
 async function catalog(client) {
   const {rows} = await client.query(`
@@ -85,6 +85,8 @@ module.exports = function veranoRoutes(pool = require('../../db')) {
           await client.query('UPDATE verano_equipos SET datos=$2::jsonb, actualizado=now() WHERE torneo=$1',[listKey,JSON.stringify(list)]);
         }
         const response=registrations.view(list,teams,event?.teams);
+        if(event)response.draw={revision:event.revision??0,drawEpoch:event.drawEpoch??0,
+          validated:Object.values(event.sheets).filter(s=>s.final).length,total:Object.keys(event.sheets).length};
         await client.query('COMMIT');
         return res.json(response);
       }
@@ -121,6 +123,7 @@ module.exports = function veranoRoutes(pool = require('../../db')) {
           const eligible=registrations.eligible(list,teams);
           check(eligible.length===list.entries.length && action.order?.length===eligible.length,
             'La lista de inscriptos cambió. Revisá el sorteo.',409);
+          checkZones(list.entries,action.order);
           event=tournament.create(action.order,eligible);
           event.drawEpoch=list.drawEpoch??0;
           await client.query('INSERT INTO verano_equipos(torneo,datos) VALUES($1,$2::jsonb)',[key,JSON.stringify(event)]);
@@ -134,7 +137,11 @@ module.exports = function veranoRoutes(pool = require('../../db')) {
       const response=tournament.view(event,event?teams:registrations.eligible(list,teams),actor);
       if(manages)response.drawEpoch=(event||list).drawEpoch??0;
       if(manages && event)response.enabledTables=enabledTables;
-      if(!event)response.registered=list.entries.length;
+      if(!event){
+        response.registered=list.entries.length;
+        const zones=new Map(list.entries.map(e=>[e.id,e.zone]));
+        for(const team of response.catalog)team.zone=zones.get(team.id)??null;
+      }
       await client.query('COMMIT');
       return res.json(response);
     } catch(err) {

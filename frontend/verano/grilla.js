@@ -439,68 +439,90 @@
     applyZoom();
   }
 
+  let shuffleTimer;
   function setup(){
+    clearInterval(shuffleTimer);
     $('#setup').hidden=false;
-    const fields=$('#seeds');
-    const n=data.catalog.length;
-    const sizes=Verano.groupSizes(n);
-    const short=data.catalog.filter(t=>t.count<5);
-    const incomplete=n<2 || n!==data.registered || short.length>0;
-    $('#create').disabled=$('#shuffle').disabled=incomplete;
     $('.toolbar').hidden=true;
-    $('#drawSummary').textContent=n+(n===1?' equipo inscripto':' equipos inscriptos')+(sizes.length?' · '+sizes.map((size,i)=>'Grupo '+(i+1)+' ('+size+')').join(' · '):n===2?' · Final directa':'');
-    $('#status').textContent=n!==data.registered?'Hay equipos inscriptos que ya no figuran en 3.ª. Revisá las inscripciones.'
-      :n<2?'Se necesitan al menos dos inscriptos para el sorteo.'
-      :short.length?'Faltan jugadores activos para completar cinco en '+short.map(t=>t.nombre).join(', ')+'.'
-      :'Sorteá los equipos o elegí el orden manualmente. Al crear la grilla se cierran las inscripciones.';
-    const previous=Array.from(fields.querySelectorAll('select'),s=>s.value);
+    const fields=$('#seeds'),shuffle=$('#shuffle'),create=$('#create'),error=$('#drawError');
+    const teams=data.catalog,n=teams.length;
+    const names=new Map(teams.map(t=>[t.id,t.nombre]));
+    const short=teams.filter(t=>t.count<5);
+    const south=teams.filter(t=>t.zone==='amba-sur').length;
+    const north=teams.filter(t=>t.zone==='oeste-norte').length;
+    $('#drawSummary').textContent=n+' equipos · AMBA y SUR: '+south+' · OESTE y NORTE: '+north+' · Sin zona: '+(n-south-north);
+    $('#status').textContent='Cada fila enfrenta zonas opuestas en primera ronda. Detené el sorteo para fijar las posiciones.';
     fields.replaceChildren();
-    if(incomplete)return;
-    const groups=sizes.flatMap((size,i)=>Array(size).fill(i+1));
-    for(let i=0;i<n;i++){
-      const label=document.createElement('label');
-      label.textContent=(groups[i]?'Grupo '+groups[i]:'Final')+' · Puesto '+(i+1);
-      const select=document.createElement('select');select.required=true;
-      select.add(new Option('Elegir equipo',''));
-      for(const t of data.catalog)select.add(new Option(t.nombre+' ('+t.count+')',t.id));
-      if(previous[i] && data.catalog.some(t=>t.id===previous[i]))select.value=previous[i];
-      label.append(select);fields.append(label);
-    }
-    const order=()=>Array.from(fields.querySelectorAll('select'),s=>s.value);
-    fields.onchange=()=>{
-      const used=new Set(order());
-      for(const option of fields.querySelectorAll('option'))option.disabled=!!option.value && !option.selected && used.has(option.value);
-    };
-    fields.onchange();
-    $('#shuffle').onclick=()=>{
-      const ids=data.catalog.map(t=>t.id);
-      for(let i=ids.length-1;i>0;i--){
-        const j=Math.floor(Math.random()*(i+1));
-        [ids[i],ids[j]]=[ids[j],ids[i]];
+    error.textContent='';
+    create.disabled=true;
+    shuffle.disabled=false;
+    shuffle.textContent='Realizar sorteo';
+    shuffle.classList.remove('running');
+    const cells=[];
+    if(n>=2)Verano.zoneLayout(n).forEach((rows,i)=>{
+      const group=document.createElement('section'),title=document.createElement('h3');
+      title.textContent=n===2?'Final directa':'Grupo '+(i+1);
+      group.append(title);
+      function line(values,header){
+        const row=document.createElement('div');
+        row.className=header?'pair zones':'pair';
+        for(const value of values){
+          const cell=document.createElement('span');
+          cell.textContent=header?value:value===null?'Libre':'—';
+          if(!header && value!==null)cells[value]=cell;
+          row.append(cell);
+        }
+        group.append(row);
       }
-      fields.querySelectorAll('select').forEach((select,i)=>select.value=ids[i]);
-      fields.onchange();
+      line(['AMBA y SUR','OESTE y NORTE'],true);
+      rows.forEach(row=>line(row,false));
+      fields.append(group);
+    });
+    let order=null,running=false;
+    function mix(){
+      order=Verano.drawZones(teams);
+      order.forEach((id,i)=>cells[i].textContent=names.get(id));
+    }
+    shuffle.onclick=()=>{
+      if(running){
+        clearInterval(shuffleTimer);
+        running=false;
+        shuffle.disabled=true;
+        shuffle.classList.remove('running');
+        shuffle.textContent='Sorteo detenido';
+        create.disabled=false;
+        $('#status').textContent='Posiciones fijas. Confirmá con Crear grilla.';
+        return;
+      }
+      try{
+        Verano.check(n===data.registered,'Revisá los equipos que ya no figuran en Tercera.');
+        Verano.check(n>=2,'Se necesitan al menos dos equipos.');
+        Verano.zonePools(teams);
+        Verano.check(!short.length,'Faltan jugadores activos en '+short.map(t=>t.nombre).join(', ')+'.');
+      }catch(e){error.textContent=e.message;return;}
+      error.textContent='';
+      running=true;
+      shuffle.textContent='Detener sorteo';
+      shuffle.classList.add('running');
+      mix();
+      shuffleTimer=setInterval(mix,160);
     };
-    $('#setup').onsubmit=e=>{
+    $('#setup').onsubmit=async e=>{
       e.preventDefault();
-      if(confirm('¿Crear la grilla con '+n+' equipos y cerrar las inscripciones?'))load({type:'create',drawEpoch:data.drawEpoch,order:order()});
+      if(!order || running || create.disabled || loading)return;
+      if(confirm('¿Crear la grilla con '+n+' equipos y cerrar las inscripciones?')){
+        create.disabled=true;
+        await load({type:'create',drawEpoch:data.drawEpoch,order});
+        if(!state && shuffle.disabled)create.disabled=false;
+      }
     };
   }
 
   const resetDialog=$('#resetDialog'),confirmReset=$('#confirmReset'),cancelReset=$('#cancelReset');
-  let resetting=false,cancellingDraw=false;
-  $('#resetGrid').onclick=()=>showReset(false);
-  $('#cancelDraw').onclick=()=>showReset(true);
-  function showReset(cancelDraw){
+  let resetting=false;
+  $('#resetGrid').onclick=()=>{
     if(savingTable || !state || data.actor!=='admin')return;
     requestVersion++;
-    cancellingDraw=cancelDraw;
-    $('#resetTitle').textContent=cancelDraw?'¿Cancelar el sorteo de 5 de Verano?':'¿Vaciar la grilla de 5 de Verano?';
-    $('#resetKeep').textContent=cancelDraw
-      ?'Se perderá el orden del sorteo. Volverás a Inscripciones para agregar o quitar equipos y sortear de nuevo. Se conservan los inscriptos, contactos, pagos y señas.'
-      :'Se conservan las inscripciones, los pagos, las señas, los equipos y el orden del sorteo.';
-    cancelReset.textContent=cancelDraw?'Volver':'Cancelar';
-    confirmReset.textContent=cancelDraw?'Sí, cancelar sorteo':'Sí, vaciar grilla';
     const sheets=Object.values(data.sheets);
     const validated=sheets.filter(s=>s.final).length;
     $('#resetSummary').textContent='Se eliminarán todos los resultados y borradores. Planillas validadas: '+validated+' · Borradores: '+(sheets.length-validated)+'.';
@@ -516,11 +538,7 @@
     resetting=true;
     confirmReset.disabled=cancelReset.disabled=true;
     try{
-      const next=await veranoApi({type:cancellingDraw?'cancelDraw':'reset',drawEpoch:data.drawEpoch,confirm:true,revision:data.revision});
-      if(cancellingDraw){
-        location.replace('./inscripciones.html');
-        return;
-      }
+      const next=await veranoApi({type:'reset',drawEpoch:data.drawEpoch,confirm:true,revision:data.revision});
       data=next;
       offset=(data.serverTime||Date.now())-Date.now();
       highlight=null;
@@ -560,7 +578,7 @@
       $('.toolbar').hidden=false;
       $('#openMatches').disabled=false;
       $('#resetGrid').hidden=data.actor!=='admin' || !Number.isInteger(data.revision);
-      $('#cancelDraw').hidden=$('#resetGrid').hidden || !Number.isInteger(data.drawEpoch);
+      clearInterval(shuffleTimer);
       if(changed)render();
       if(first){
         fit();

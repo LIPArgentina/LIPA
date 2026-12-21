@@ -304,7 +304,8 @@ test('Torneos usa la identidad vigente por puesto y retira los cruces archivados
   assert.deepEqual(await getPlayerTournaments({query:async()=>{throw {code:'42P01'};}},1),[]);
 });
 const registrations=require('../../frontend/verano/inscriptos');
-const signup={type:'add',id:'1',captain:'  Martín   Díaz ',contact:'+54 9 11 0000-0001',paid:false,version:0};
+const zoneAt=i=>i%2?'oeste-norte':'amba-sur';
+const signup={zone:zoneAt(0),type:'add',id:'1',captain:'  Martín   Díaz ',contact:'+54 9 11 0000-0001',paid:false,version:0};
 test('Inscripciones. Sin tope de 16, con validación, ediciones y bajas',()=>{
   const list={entries:[],version:0};
   const teams=[...catalog,{id:'17',nombre:'Otro equipo'}];
@@ -393,7 +394,7 @@ test('Inscripciones. Contactos privados, grilla de inscriptos y pago posterior',
   assert.deepEqual(options[0],{id:'1',nombre:'Equipo 1',captain:'Capitán 1',active:true});
   assert.equal(options[15].active,false);
   for(const [version,id] of order.entries()){
-    const response=await submit({...signup,id,version});
+    const response=await submit({...signup,id,version,zone:zoneAt(version)});
     assert.equal(response.status,200);
     assert.equal(response.data.entries.length,version+1);
     if(version===0){
@@ -416,7 +417,7 @@ test('API con almacén de prueba. Solo la Comisión puede guardar y validar',asy
   const {call,admin,team,store}=await apiFixture(t);
   assert.equal((await call()).status,401);
   assert.equal((await call(admin)).data.catalog.length,0);
-  for(const [version,id] of order.entries())await call(admin,{...signup,id,version},'/inscripciones');
+  for(const [version,id] of order.entries())await call(admin,{...signup,id,version,zone:zoneAt(version)},'/inscripciones');
   assert.equal((await call(team,{type:'create',order})).status,403);
   assert.equal((await call(admin,{type:'create',order})).status,200);
   assert.equal((await call(admin,{type:'create',order})).status,409);
@@ -443,13 +444,13 @@ test('5 de VERANO comparte la gestión con Administración y excluye a los demá
     assert.equal((await call(bad,signup,path)).status,403);
   }
   assert.equal((await call({...org,torneoOrganizadorId:13,impersonatedBy:'admin'},undefined,path)).status,200);
-  const ids=order.slice(0,13);
+  const ids=order.slice(0,14);
   for(const [version,id] of ids.entries()){
-    assert.equal((await call(org,{...signup,id,version},path)).status,200);
+    assert.equal((await call(org,{...signup,id,version,zone:zoneAt(version)},path)).status,200);
   }
-  assert.equal((await call(admin,undefined,path)).data.entries.length,13);
-  assert.equal((await call(org,{...signup,type:'edit',version:13,paid:true},path)).status,200);
-  assert.equal((await call(org,{type:'create',order:ids})).status,200);
+  assert.equal((await call(admin,undefined,path)).data.entries.length,14);
+  assert.equal((await call(org,{...signup,type:'edit',version:14,paid:true},path)).status,200);
+  assert.equal((await call(org,{type:'create',order:rules.drawZones(ids.map((id,i)=>({id,zone:zoneAt(i)})))})).status,200);
   const e=JSON.parse(store.get('verano-tercera'));
   const m=rules.bracket(e.teams,{}).matches.find(m=>m.a&&m.b);
   const a=request(m);
@@ -686,7 +687,7 @@ test('Inscripciones: seña del 50 %, pago completo y vuelta a pendiente después
   const {call,admin,team}=await apiFixture(t);
   const submit=body=>call(admin,body,'/inscripciones');
   assert.equal((await submit({...signup,paid:'deposit'})).status,200);
-  await submit({...signup,id:'2',version:1,paid:true});
+  await submit({...signup,id:'2',version:1,paid:true,zone:zoneAt(1)});
   const list=(await submit()).data;
   assert.equal(list.entries[0].paid,false);
   assert.equal(list.entries[0].deposit50,true);
@@ -709,10 +710,10 @@ test('Cancelar sorteo reabre las bajas, conserva pagos y protege el sorteo nuevo
   const {call,admin,team,store}=await apiFixture(t);
   const submit=body=>call(admin,body,'/inscripciones');
   const org={role:'torneo',slug:'5-de-verano',torneoOrganizadorId:12};
-  for(const [version,paid] of ['deposit',true,false].entries())
-    assert.equal((await submit({...signup,id:String(version+1),version,paid})).status,200);
+  for(const [version,paid] of ['deposit',true,false,false].entries())
+    assert.equal((await submit({...signup,id:String(version+1),version,paid,zone:zoneAt(version)})).status,200);
   const entries=(await submit()).data.entries;
-  const create={type:'create',order:['1','2','3']};
+  const create={type:'create',order:['1','2','3','4']};
   assert.equal((await call(admin,create)).status,200);
   const cancel={type:'cancelDraw',confirm:true,revision:0,drawEpoch:0};
   assert.equal((await call(team,cancel)).status,403);
@@ -727,6 +728,7 @@ test('Cancelar sorteo reabre las bajas, conserva pagos y protege el sorteo nuevo
   assert.deepEqual(list.entries,entries);
   assert.equal(list.drawn,false);
   assert.equal((await submit({type:'remove',version:list.version,id:'3'})).status,200);
+  assert.equal((await submit({type:'remove',version:list.version+1,id:'4'})).status,200);
   const redraw={...create,order:['1','2']};
   assert.equal((await call(admin,redraw)).status,409);
   assert.equal((await call(admin,{...redraw,drawEpoch:1})).status,200);
@@ -737,4 +739,35 @@ test('Cancelar sorteo reabre las bajas, conserva pagos y protege el sorteo nuevo
   assert.equal((await call(admin,{...cancel,drawEpoch:1})).status,409);
   assert.equal((await call(admin,{...cancel,drawEpoch:1,revision:1})).status,200);
   assert.deepEqual((await submit()).data.entries,entries.slice(0,2));
+});
+
+test('Sorteo por zonas: la distribución respeta la primera ronda, incluso con libres',()=>{
+  for(let n=2;n<=66;n+=2){
+    const teams=Array.from({length:n},(_,i)=>({id:String(i+1),zone:zoneAt(i)}));
+    const ids=rules.drawZones(teams);
+    rules.checkZones(teams,ids);
+    const tree=rules.bracket(ids.map(id=>teams[Number(id)-1]),{});
+    for(const m of tree.groups.flatMap(g=>g.initial)){
+      if(m.a && m.b)assert.notEqual(teams[m.a-1].zone,teams[m.b-1].zone);
+    }
+  }
+  assert.equal(rules.zoneLayout(16).length,2);
+  assert.deepEqual(rules.zoneLayout(16)[1],[[8,9],[10,11],[12,13],[14,15]]);
+});
+test('Zona obligatoria, inscripciones anteriores sin zona y rechazo de cruces incorrectos',async t=>{
+  const {call,admin,store}=await apiFixture(t);
+  const submit=body=>call(admin,body,'/inscripciones');
+  assert.equal((await submit({...signup,zone:undefined})).status,422);
+  assert.equal((await submit({...signup,zone:'otra'})).status,422);
+  for(const [version,id] of order.slice(0,4).entries())await submit({...signup,id,version});
+  const draw={type:'create',order:order.slice(0,4)};
+  assert.equal((await call(admin,draw)).status,422);
+  const list=JSON.parse(store.get('verano-tercera:inscripciones'));
+  delete list.entries[1].zone;
+  store.set('verano-tercera:inscripciones',JSON.stringify(list));
+  assert.equal((await call(admin,draw)).status,422);
+  for(const [i,id] of ['2','4'].entries())await submit({...signup,type:'edit',id,version:4+i,zone:zoneAt(1)});
+  assert.equal((await call(admin,{...draw,order:['1','3','2','4']})).status,409);
+  assert.equal((await call(admin,draw)).status,200);
+  assert.equal((await submit()).data.draw.revision,0);
 });

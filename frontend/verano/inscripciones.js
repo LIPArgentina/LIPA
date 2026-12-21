@@ -13,6 +13,7 @@
   function lock(){
     const disabled=busy || !data || (!editing && team.options.length<2);
     for(const el of form.querySelectorAll('fieldset,input,select,button'))el.disabled=disabled;
+    $('#cancelDraw').disabled=busy || !!editing;
     team.disabled=disabled || !!editing;
     $('#cancel').disabled=busy;
     for(const button of document.querySelectorAll('#rows button,#clubs button'))button.disabled=busy;
@@ -22,6 +23,7 @@
     const club=data.options.find(option=>option.id===team.value);
     $('#captain').value=club?.captain||'';
     $('#contact').value='';
+    $('#zone').value='';
     form.elements.paid.value='no';
     message('');
   };
@@ -62,9 +64,11 @@
       team.value=editing.id;
       $('#captain').value=editing.captain;
       $('#contact').value=editing.contact;
+      $('#zone').value=editing.zone||'';
       form.elements.paid.value=payment(editing);
     }
     $('#title').textContent=editing?'Editar inscripción':data.drawn?'Grilla creada':'Inscribir equipo';
+    $('#cancelDraw').hidden=!data.draw;
     const link=$('#drawLink');
     if(link)link.textContent=data.drawn?'Ver grilla →':'Sorteo y grilla →';
     $('#submit').textContent=editing?'Guardar cambios':'Inscribir equipo';
@@ -82,7 +86,7 @@
   function addRow(entry,index){
     const tr=$('#rows').insertRow();
     tr.classList.toggle('editing',entry===editing);
-    for(const text of [String(index+1).padStart(2,'0'),entry.nombre,entry.captain,entry.contact]){
+    for(const text of [String(index+1).padStart(2,'0'),entry.nombre,entry.captain,entry.contact,entry.zone==='amba-sur'?'AMBA y SUR':entry.zone==='oeste-norte'?'OESTE y NORTE':'Sin zona']){
       tr.insertCell().textContent=text;
     }
     const badge=document.createElement('span');
@@ -115,6 +119,9 @@
   function render(){
     if(!data)return;
     const n=data.entries.length;
+    const south=data.entries.filter(e=>e.zone==='amba-sur').length;
+    const north=data.entries.filter(e=>e.zone==='oeste-norte').length;
+    $('#zoneCounts').textContent='AMBA y SUR: '+south+' · OESTE y NORTE: '+north+' · Sin zona: '+(n-south-north);
     $('#count').textContent=n+(n===1?' equipo':' equipos');
     const counts={all:n,yes:0,deposit:0,no:0};
     for(const entry of data.entries)counts[payment(entry)]++;
@@ -159,6 +166,29 @@
       lock();
     }
   }
+  const drawDialog=$('#drawDialog');
+  $('#cancelDraw').onclick=()=>{
+    if(!data.draw || busy)return;
+    $('#drawTotals').textContent='Planillas validadas: '+data.draw.validated+' · Borradores: '+(data.draw.total-data.draw.validated);
+    drawDialog.showModal();
+  };
+  drawDialog.oncancel=e=>{if(busy)e.preventDefault();};
+  $('#confirmDrawCancel').onclick=async()=>{
+    if(busy || !drawDialog.open)return;
+    busy=true;
+    drawDialog.inert=true;
+    try{
+      const {revision,drawEpoch}=data.draw;
+      await window.veranoApi({type:'cancelDraw',confirm:true,revision,drawEpoch});
+      location.reload();
+    }catch(e){
+      busy=false;
+      drawDialog.inert=false;
+      drawDialog.close();
+      message(e.message+' Actualizá la página.',true);
+      status.scrollIntoView({block:'center'});
+    }
+  };
   $('#confirm').onclose=()=>{
     if($('#confirm').returnValue==='remove' && removing)request({type:'remove',id:removing.id,version:data.version});
     removing=null;
@@ -170,7 +200,7 @@
     e.preventDefault();
     if(busy||!data)return;
     request({type:editing?'edit':'add',version:data.version,id:team.value,
-      captain:$('#captain').value.trim(),contact:$('#contact').value.trim(),paid:form.elements.paid.value==='deposit'?'deposit':form.elements.paid.value==='yes'});
+      zone:$('#zone').value,captain:$('#captain').value.trim(),contact:$('#contact').value.trim(),paid:form.elements.paid.value==='deposit'?'deposit':form.elements.paid.value==='yes'});
   };
   request();
 })();

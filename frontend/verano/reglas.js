@@ -186,5 +186,56 @@
   function requiresPair(match,sheet){
     return match.tableCount===4 && sheet?.final?.scores.length!==3;
   }
-  return {requiresPair,pendingMatches,check,lineup,formation,race,summary,result,groupSizes,bracket,impact};
+  const zones=['amba-sur','oeste-norte'];
+  function zonePools(teams){
+    const pools=zones.map(zone=>teams.filter(t=>t.zone===zone));
+    const missing=teams.filter(t=>!zones.includes(t.zone));
+    check(!missing.length,'Falta asignar zona en Inscripciones a '+missing.map(t=>t.nombre).join(', ')+'.');
+    check(pools[0].length===pools[1].length,'Zonas desbalanceadas. AMBA y SUR: '+pools[0].length+' · OESTE y NORTE: '+pools[1].length+'. Revisá las inscripciones.');
+    return pools;
+  }
+
+  // Los lugares libres usan las mismas posiciones que el motor de la grilla.
+  function zoneLayout(total){
+    if(total===2)return [[[0,1]]];
+    let index=0,freeZone=0;
+    const sizes=groupSizes(total);
+    const slots=drawSlots(Array.from({length:total},(_,i)=>i+1),sizes);
+    return sizes.map(()=>{
+      const rows=[];
+      for(let i=0;i<(total<=4?2:4);i++){
+        const first=slots[index++],second=slots[index++];
+        if(first && second)rows.push([first-1,second-1]);
+        else if(first || second){
+          const row=[null,null];
+          row[freeZone++%2]=(first||second)-1;
+          rows.push(row);
+        }
+      }
+      return rows;
+    });
+  }
+
+  function drawZones(teams){
+    const pools=zonePools(teams);
+    for(const pool of pools)for(let i=pool.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [pool[i],pool[j]]=[pool[j],pool[i]];
+    }
+    const order=[];
+    for(const row of zoneLayout(teams.length).flat())row.forEach((pos,side)=>{
+      if(pos!==null)order[pos]=pools[side].pop().id;
+    });
+    return order;
+  }
+
+  function checkZones(entries,order){
+    zonePools(entries);
+    const byId=new Map(entries.map(e=>[e.id,e.zone]));
+    check(Array.isArray(order) && order.length===entries.length && new Set(order).size===entries.length,'Orden de sorteo inválido.');
+    for(const row of zoneLayout(entries.length).flat())row.forEach((pos,side)=>{
+      if(pos!==null)check(byId.get(order[pos])===zones[side],'El sorteo no respeta las zonas. Revisá las inscripciones.',409);
+    });
+  }
+  return {zonePools,zoneLayout,drawZones,checkZones,requiresPair,pendingMatches,check,lineup,formation,race,summary,result,groupSizes,bracket,impact};
 });

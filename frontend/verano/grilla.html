@@ -51,7 +51,7 @@
     .elapsed{text-align:center;font:700 11px/15px Arial,sans-serif;color:#88e6b3;font-variant-numeric:tabular-nums}
     .elapsed.done{color:#e8cf87}
     .match .found,.match-call select.found{outline:3px solid #ffda48;outline-offset:1px;box-shadow:0 0 14px #ffcb4277}
-    #resetGrid,#cancelDraw{color:#ffb4ac;border-color:#914e47;background:#261717}
+    #resetGrid{color:#ffb4ac;border-color:#914e47;background:#261717}
     #resetDialog{box-sizing:border-box;width:min(450px,94vw);padding:22px;color:#fff5d8;background:#14161b;border:1px solid #896b39;border-radius:12px;line-height:1.5;font-size:14px}
     #resetDialog::backdrop{background:#030508c9}
     #resetDialog h2{margin:0;color:#ffda68;font-size:19px}
@@ -69,13 +69,22 @@
     #results button{display:block;width:100%;text-align:left;margin:4px 0}
     #results button:hover{border-color:#ffda68}
     #results small{display:block;color:#e8cf87;margin-top:4px}
-    #setup select{border-radius:6px;background:#171a20;color:white;padding:10px;min-width:0;max-width:100%}
-    #setup{max-width:850px;margin:auto}#seeds{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
-    #setup label{display:grid;gap:4px;font-size:12px}
+    #setup{max-width:1120px;margin:20px auto}
+    #seeds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    #seeds section{background:#10141a;border:1px solid #514531;border-radius:10px;overflow:hidden}
+    #seeds h3{text-align:center;color:#ffda68;margin:14px 0;font-size:17px}
+    #seeds .pair{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid #353941}
+    #seeds span{padding:14px 6px;text-align:center;font-size:14px;font-weight:700;overflow-wrap:anywhere}
+    #seeds span+span{border-left:1px solid #353941}
+    #seeds .zones span{font-size:12px;background:#302811;color:#ffe49b}
+    #seeds .zones span+span{background:#152e40;color:#a6dbff}
+    #setup #shuffle.running{background:#a22f27;color:#fff}
+    #drawError{color:#ffb4ac;font-weight:700}
+    @media(max-width:760px){#seeds{grid-template-columns:1fr}}
     #setup button{padding:10px;background:#ffcc00;color:#111;border:0;border-radius:6px;margin:15px 0}
     #setup button:disabled{opacity:.4;cursor:default}
     #setup h2{color:#ffda68}#drawSummary{color:#ddd}
-    #setup select{width:100%}
+
     .topbar nav{flex-wrap:wrap}
     #groupLinks{display:contents}
     [hidden]{display:none!important}
@@ -88,13 +97,14 @@
     <nav><a id="registrationLink" href="./inscripciones.html" hidden>Inscripciones</a><span id="groupLinks"></span><a id="finalLink" href="#finalSection" hidden>Eliminación directa</a><button id="openMatches" aria-haspopup="dialog" disabled>Lista de espera</button></nav>
   </header>
   <main>
-    <div class="toolbar"><div class="view-controls"><button id="findPlayer" aria-haspopup="dialog">BUSCAR JUGADOR</button><button id="findTable" aria-haspopup="dialog">BUSCAR MESA</button><button id="viewToggle">VER SIMPLE</button><button id="fitView">AJUSTAR</button><label>Zoom <input id="zoom" type="range" min="35" max="120" value="100"><output id="zoomValue">100%</output></label><button id="resetGrid" hidden aria-haspopup="dialog">VACIAR GRILLA</button><button id="cancelDraw" hidden aria-haspopup="dialog">CANCELAR SORTEO</button></div></div>
+    <div class="toolbar"><div class="view-controls"><button id="findPlayer" aria-haspopup="dialog">BUSCAR JUGADOR</button><button id="findTable" aria-haspopup="dialog">BUSCAR MESA</button><button id="viewToggle">VER SIMPLE</button><button id="fitView">AJUSTAR</button><label>Zoom <input id="zoom" type="range" min="35" max="120" value="100"><output id="zoomValue">100%</output></label><button id="resetGrid" hidden aria-haspopup="dialog">VACIAR GRILLA</button></div></div>
     <div class="savebar" id="status" role="status">Cargando grilla…</div>
     <form id="setup" hidden>
-      <h2>Orden del sorteo</h2>
+      <h2>Sorteo por zonas</h2>
       <p id="drawSummary"></p>
-      <button type="button" id="shuffle">Sortear equipos</button>
-      <div id="seeds"></div><button id="create">Crear grilla</button>
+      <p id="drawError" role="alert"></p>
+      <button type="button" id="shuffle">Realizar sorteo</button>
+      <div id="seeds"></div><button id="create" disabled>Crear grilla</button>
     </form>
     <div id="bracketPanel" hidden>
       <section id="mainSection" class="bracket-section"><div class="section-heading"><div><small id="groupTitle"></small><h2>Fase de grupos</h2></div><span id="teamCount" class="badge"></span></div><div class="board-scroll"><div id="mainFrame" class="board-frame"><div id="mainBoard" class="board"></div></div></div></section>
@@ -134,8 +144,8 @@
   <script src="../config.js"></script>
   <script src="../torneos/grilla-engine.js"></script>
   <script src="../torneos/grilla-layout.js"></script>
-  <script src="./reglas.js?v=5-verano-9"></script>
+  <script src="./reglas.js?v=5-verano-12"></script>
   <script src="./api.js?v=5-verano-1"></script>
   <script src="../torneos/mesas.js?v=1"></script>
-  <script src="./grilla.js?v=5-verano-11"></script>
+  <script src="./grilla.js?v=5-verano-12"></script>
 </body></html>

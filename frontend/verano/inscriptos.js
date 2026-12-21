@@ -37,7 +37,8 @@
       requireValue(contact.length<=32 && /^\+?[\d ()-]+$/.test(contact) && /^\d{7,15}$/.test(contact.replace(/\D/g,'')),
         'Ingresá un teléfono de 7 a 15 dígitos.');
       requireValue(typeof paid==='boolean' || paid==='deposit','Indicá el estado del pago.');
-      const entry={id,nombre:team?.nombre||prior.nombre,captain,contact,paid:paid===true};
+      requireValue(['amba-sur','oeste-norte'].includes(action.zone),'Elegí la zona del equipo.');
+      const entry={zone:action.zone,id,nombre:team?.nombre||prior.nombre,captain,contact,paid:paid===true};
       if(paid==='deposit')entry.deposit50=true;
       if(prior)list.entries[index]=entry;
       else list.entries.push(entry);
