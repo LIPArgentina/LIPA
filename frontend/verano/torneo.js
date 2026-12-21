@@ -35,8 +35,8 @@
         'Cambió el cruce. Actualizá la grilla.',409);
       const active=mesas.active(event.mesas,tree);
       const index=action.slot===undefined?0:action.slot;
-      check(Number.isInteger(index) && index>=0 && index<3,'Individual inválido.');
-      const assigned=[...slots(active[id])];
+      check(Number.isInteger(index) && index>=0 && index<match.tableCount,'Posición de mesa inválida.');
+      const assigned=Array.from({length:match.tableCount},(_,i)=>slots(active[id])[i]??null);
       const current=assigned[index];
       check(action.previous===(current?current.piso+'-'+current.mesa:''),
         'La mesa cambió. Actualizá la grilla.',409);
@@ -58,13 +58,14 @@
       return;
     }
     const previous=event.sheets[id];
+    const mandatory=rules.requiresPair(match,previous);
     check((previous?.version ?? event.cleared?.[id] ?? 0)===action.version && sides.every((s,i)=>s===action.sides?.[i]),
       'La planilla cambió. Actualizá y revisá los datos.',409);
     const teams=sides.map(s=>catalog.find(t=>t.id===s));
     if(type==='correct'){
       check(previous?.final,'Solo se puede corregir un resultado validado.',409);
-      const {lineups,names}=rules.formation(players,teams,previous,scores);
-      const final=rules.result(scores,penalties,sides);
+      const {lineups,names}=rules.formation(players,teams,previous,scores,mandatory);
+      const final=rules.result(scores,penalties,sides,mandatory);
       check(JSON.stringify(lineups)!==JSON.stringify(previous.lineups) ||
         JSON.stringify(scores)!==JSON.stringify(previous.scores) || final.penalties!==previous.penalties,
         'Modificá la formación o el resultado antes de confirmar.');
@@ -92,19 +93,19 @@
       return;
     }
     check(!previous?.final,'Este cruce ya está confirmado.',409);
-    const {lineups,names}=rules.formation(players,teams,undefined,scores);
+    const {lineups,names}=rules.formation(players,teams,undefined,scores,mandatory);
     check(Array.isArray(scores) && [3,4].includes(scores.length),'Cantidad incorrecta de partidos.');
     scores.forEach((row,i)=>{
       const goal=i===3?4:5;
       check(Array.isArray(row) && row.length===2 && row.every(n=>n===null || (Number.isInteger(n)&&n>=0&&n<=goal)) &&
         !(row[0]===goal && row[1]===goal),'Marcador inválido en el partido '+(i+1)+'.');
     });
-    const state=rules.summary(scores);
+    const state=rules.summary(scores,mandatory);
     check(state.doubles || scores.length===3,'Solo se juega la pareja después de un 2-1.');
     check(penalties==null || (state.needsPenalties && sides.includes(penalties)),'Solo hay penales si empatan en puntos y triángulos.');
     const sheet={sides,lineups,names,scores,penalties:penalties??null,version:action.version+1};
     if(type==='validate') {
-      sheet.final=rules.result(scores,penalties,sides);
+      sheet.final=rules.result(scores,penalties,sides,mandatory);
       if(event.mesas)delete event.mesas[id];
       sheet.validatedAt=new Date().toISOString();
     }

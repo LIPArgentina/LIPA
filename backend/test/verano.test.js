@@ -19,7 +19,7 @@ const byTriangles=[...split,[2,4]]; // 15–14
 const tied=[[5,4],[3,5],[5,2],[2,4]]; // 15–15
 function request(m={id:'de-w0-0',a:'1',b:'2'}){
   const sides=[m.a,m.b];
-  return {id:m.id,type:'validate',sides,version:0,scores:sweep,
+  return {id:m.id,type:'validate',sides,version:0,scores:m.tableCount===4?[...sweep,[4,1]]:sweep,
     players:sides.map(id=>catalog.find(t=>t.id===id).players.slice(0,5).map(p=>p.id))};
 }
 
@@ -144,7 +144,8 @@ function played(count){
 }
 function correction(e,scores,penalties=null,id='de-w0-0'){
   const sheet=e.sheets[id];
-  const final=rules.result(scores,penalties,sheet.sides);
+  const m=rules.bracket(e.teams,e.sheets).matches.find(match=>match.id===id);
+  const final=rules.result(scores,penalties,sheet.sides,rules.requiresPair(m,sheet));
   return {id,type:'correct',sides:sheet.sides,version:sheet.version,players:sheet.lineups,
     scores,penalties,confirmChanges:rules.impact(e,id,final)};
 }
@@ -588,4 +589,53 @@ test('Los casilleros vacíos de pareja solo se admiten con tres individuales gan
   }
   tournament.update(e,catalog,'admin',r);
   assert.deepEqual(e.sheets[r.id].names.map(row=>row.length),[3,3]);
+});
+
+test('Clasificación y eliminación directa requieren cuatro partidos, aun con tres individuales ganados',()=>{
+  const e=played(16),tree=rules.bracket(e.teams,e.sheets);
+  assert.equal(tree.matches.filter(m=>m.tableCount===3).length,16);
+  assert.ok(tree.groups.every(g=>g.recovery.every(m=>m.tableCount===4)));
+  assert.ok(tree.knockout.flat().every(m=>m.tableCount===4));
+  const m=tree.groups[0].recovery[0],r=request(m);
+  const update=a=>tournament.update(e,catalog,'admin',a);
+  assert.throws(()=>update({...r,scores:sweep}),/pareja/);
+  assert.throws(()=>update({...r,players:r.players.map(ids=>ids.slice(0,3))}),/pareja/);
+  const partial=[[null,null],[null,null],[null,null],[4,1]];
+  assert.deepEqual(rules.summary(partial,true).points,[1,0]);
+  update({...r,type:'save',scores:partial});
+  update({...r,version:1});
+  assert.deepEqual(e.sheets[m.id].final.points,[4,0]);
+  assert.equal(tournament.playerHistory(e,r.players[0][3])[0].games[0].type,'pair');
+  update(correction(e,[...sweep,[1,4]],null,m.id));
+  assert.deepEqual(e.sheets[m.id].final.points,[3,1]);
+  assert.deepEqual(rules.result(r.scores.map(([a,b])=>[b,a]),null,r.sides,true).points,[0,4]);
+  assert.equal(rules.result(byTriangles,null,r.sides,true).winner,m.a);
+  assert.equal(rules.result(tied,m.b,r.sides,true).winner,m.b);
+});
+test('La cuarta mesa se reserva para la pareja y dispara el reloj desde Clasificación',()=>{
+  const e=played(16),tree=rules.bracket(e.teams,e.sheets);
+  const [a,b]=tree.groups[0].recovery;
+  const assign=(m,slot,mesa)=>tournament.update(e,catalog,'admin',{type:'mesa',id:m.id,
+    sides:[m.a,m.b],slot,mesa,piso:'arriba',previous:''});
+  const ready=()=>rules.pendingMatches(tree,tournament.view(e,catalog,'admin')).ready.some(r=>r.match.id===a.id);
+  for(let i=0;i<3;i++)assign(a,i,i+1);
+  assert.ok(ready());
+  assert.equal(e.startedAt?.[a.id],undefined);
+  assert.throws(()=>assign(a,4,5),{status:422});
+  assign(a,3,4);
+  assert.ok(e.startedAt[a.id]);
+  assert.ok(!ready());
+  assert.throws(()=>assign(b,0,4),{status:409});
+  tournament.update(e,catalog,'admin',request(a));
+  assign(b,3,4);
+  assert.equal(e.startedAt[b.id],undefined);
+});
+
+test('Se puede corregir un 3–0 de Clasificación anterior sin inventar una pareja',()=>{
+  const e=played(16),m=rules.bracket(e.teams,e.sheets).groups[0].recovery[0];
+  const r=request(m),players=r.players.map(ids=>ids.slice(0,3));
+  e.sheets[m.id]={...rules.formation(players,r.sides.map(id=>catalog.find(t=>t.id===id)),undefined,sweep),
+    sides:r.sides,scores:sweep,final:rules.result(sweep,null,r.sides),version:1};
+  tournament.update(e,catalog,'admin',correction(e,[[5,0],[5,0],[5,0]],null,m.id));
+  assert.deepEqual(e.sheets[m.id].final.points,[3,0]);
 });

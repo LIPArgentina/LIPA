@@ -44,6 +44,9 @@
     .view-controls{flex-wrap:wrap}
     .match-call select.match-table{font:700 10px Arial,sans-serif;padding:0}
     #finalBoard select.match-table{font-size:9px}
+    .match .match-call.four{gap:2px}
+    .match .four select.match-table{appearance:none;text-align:center;font-size:9px}
+    .four select:last-child:not(.assigned){border-color:#cfaa4c;color:#ffe191}
     .elapsed{text-align:center;font:700 11px/15px Arial,sans-serif;color:#88e6b3;font-variant-numeric:tabular-nums}
     .elapsed.done{color:#e8cf87}
     .match .found,.match-call select.found{outline:3px solid #ffda48;outline-offset:1px;box-shadow:0 0 14px #ffcb4277}
@@ -73,7 +76,7 @@
 <body>
   <header class="topbar">
     <a class="brand" href="#"><img src="../logo_liga.png" alt="LIPA"><span><small>TERCERA · EQUIPOS · BOLA 10</small><h1>5 de VERANO</h1></span></a>
-    <nav><a id="registrationLink" href="./inscripciones.html" hidden>Inscripciones</a><span id="groupLinks"></span><a id="finalLink" href="#finalSection" hidden>Eliminación directa</a><button id="openMatches" aria-haspopup="dialog" disabled>Partidos en juego</button></nav>
+    <nav><a id="registrationLink" href="./inscripciones.html" hidden>Inscripciones</a><span id="groupLinks"></span><a id="finalLink" href="#finalSection" hidden>Eliminación directa</a><button id="openMatches" aria-haspopup="dialog" disabled>Lista de espera</button></nav>
   </header>
   <main>
     <div class="toolbar"><div class="view-controls"><button id="findPlayer" aria-haspopup="dialog">BUSCAR JUGADOR</button><button id="findTable" aria-haspopup="dialog">BUSCAR MESA</button><button id="viewToggle">VER SIMPLE</button><button id="fitView">AJUSTAR</button><label>Zoom <input id="zoom" type="range" min="35" max="120" value="100"><output id="zoomValue">100%</output></label></div></div>
@@ -114,8 +117,8 @@
   <script src="../config.js"></script>
   <script src="../torneos/grilla-engine.js"></script>
   <script src="../torneos/grilla-layout.js"></script>
-  <script src="./reglas.js?v=5-verano-7"></script>
+  <script src="./reglas.js?v=5-verano-9"></script>
   <script src="./api.js?v=5-verano-1"></script>
   <script src="../torneos/mesas.js?v=1"></script>
-  <script src="./grilla.js?v=5-verano-7"></script>
+  <script src="./grilla.js?v=5-verano-9"></script>
 </body></html>

@@ -79,8 +79,8 @@
     for(const {match:m} of ready){
       const item=row(m,names.get(m.a)+' vs. '+names.get(m.b),m.label);
       const fields=document.createElement('div');
-      fields.className='match-call';
-      for(let i=0;i<3;i++)fields.append(tableSelect(m,i));
+      fields.className='match-call'+(m.tableCount===4?' four':'');
+      for(let i=0;i<m.tableCount;i++)fields.append(tableSelect(m,i));
       item.append(fields);
       list.append(item);
     }
@@ -115,9 +115,9 @@
     const label=t=>t.mesa+' '+t.piso;
     const select=document.createElement('select');
     select.className='match-table';
-    select.setAttribute('aria-label','Mesa del individual '+(slot+1)+' de '+match.label);
+    select.setAttribute('aria-label',(slot===3?'Mesa de la pareja':'Mesa del individual '+(slot+1))+' de '+match.label);
     select.title=select.getAttribute('aria-label')+(current?' · Mesa '+current.mesa+' '+current.piso:'');
-    select.add(new Option(current?'Liberar':'—',''));
+    select.add(new Option(current?'Liberar':slot===3?'Pareja':'—',''));
     if(current)select.classList.add('assigned');
     if(!match.a || !match.b || match.winner || match.bye || data.actor!=='admin'){
       if(current)select.add(new Option(label(current),code(current),true,true));
@@ -161,10 +161,10 @@
         return;
       }
 
-      status.textContent=error || ('Individual '+(slot+1)+(n?' · Mesa asignada.':' · Mesa liberada.'));
+      status.textContent=error || ((slot===3?'Pareja':'Individual '+(slot+1))+(n?' · Mesa asignada.':' · Mesa liberada.'));
       if(queue.open){
         const row=queue.querySelector('[data-cruce="'+match.id+'"]');
-        if(!row && !error)status.textContent='Tres mesas asignadas. El cruce ya está en juego.';
+        if(!row && !error)status.textContent='Mesas asignadas. El cruce ya está en juego.';
         row?.querySelectorAll('select')[slot].focus({preventScroll:true});
         return;
       }
@@ -209,8 +209,8 @@
       row.append(position,photo(),name,points);
       return row;
     };
-    const center=document.createElement('div');center.className='match-call';
-    for(let i=0;i<3;i++)center.append(tableSelect(match,i));
+    const center=document.createElement('div');center.className='match-call'+(match.tableCount===4?' four':'');
+    for(let i=0;i<match.tableCount;i++)center.append(tableSelect(match,i));
     node.append(slot(0),center,slot(1));
     if(data.startedAt?.[match.id]){
       const elapsed=document.createElement('div');
@@ -392,7 +392,7 @@
           if(!table)return;
           const title='Mesa '+table.mesa+' · '+table.piso;
           if(/^\d+$/.test(term)?String(table.mesa)!==term:!normalize(title).includes(term))return;
-          result(title,teams.get(m.a)+' vs. '+teams.get(m.b)+' · Individual '+(slot+1),{id,slot,table});
+          result(title,teams.get(m.a)+' vs. '+teams.get(m.b)+' · '+(slot===3?'Pareja':'Individual '+(slot+1)),{id,slot,table});
         });
       }
     }

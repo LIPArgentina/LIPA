@@ -18,8 +18,8 @@
     return ids.slice();
   }
 
-  function formation(players,teams,previous,scores) {
-    const sweep=Array.isArray(scores) && scores.length===3 && summary(scores).points.includes(3);
+  function formation(players,teams,previous,scores,mandatory=false) {
+    const sweep=!mandatory && Array.isArray(scores) && scores.length===3 && summary(scores).points.includes(3);
     check(Array.isArray(players) && players.length===2,'Falta una formación.');
     check(teams.every(Boolean),'Hay un equipo inactivo.');
     const lineups=teams.map((team,i)=>lineup(players[i],team,previous?.lineups[i],sweep));
@@ -35,7 +35,7 @@
       pair[0] !== pair[1] && pair.includes(goal);
   }
 
-  function summary(scores) {
+  function summary(scores,mandatory=false) {
     const points = [0,0], totals = [0,0];
     function add(row, goal) {
       if (!race(row, goal)) return false;
@@ -45,8 +45,9 @@
       return true;
     }
     const complete = [0,1,2].map(i => add(scores[i],5)).every(Boolean);
-    const doubles = complete && !points.includes(3);
-    const finished = complete && (!doubles || add(scores[3],4));
+    const doubles = mandatory || (complete && !points.includes(3));
+    const pairComplete = doubles && add(scores[3],4);
+    const finished = complete && (!doubles || pairComplete);
     const tied = finished && points[0] === points[1];
     const needsPenalties = tied && totals[0] === totals[1];
     const decidingScore = tied ? totals : points;
@@ -54,10 +55,10 @@
     return {points, totals, doubles, finished, tied, needsPenalties, winnerIndex};
   }
 
-  function result(scores, penalties, sides) {
+  function result(scores, penalties, sides, mandatory=false) {
     check(Array.isArray(scores) && [3,4].includes(scores.length), 'Cantidad de partidos incorrecta.');
     for (let i=0; i<3; i++) check(race(scores[i],5), 'Individual ' + (i+1) + ' incompleto. El ganador debe llegar a 5 y el rival quedar entre 0 y 4.');
-    const {points,totals,doubles,finished,needsPenalties,winnerIndex} = summary(scores);
+    const {points,totals,doubles,finished,needsPenalties,winnerIndex} = summary(scores,mandatory);
     check(doubles || scores.length === 3, 'Con 3-0 no se disputa la pareja.');
     check(finished, 'La pareja se juega a 4. El rival debe quedar entre 0 y 3.');
     check(needsPenalties ? sides.includes(penalties) : penalties == null,
@@ -98,7 +99,7 @@
       const [a,b]=teams.map(t=>t.id);
       const sheet=sheets[id];
       const final=sheet?.sides[0]===a && sheet.sides[1]===b ? sheet.final : null;
-      const m={id,a,b,label:'Final',sources:[{id:a},{id:b}],winner:final?.winner||null,
+      const m={id,a,b,tableCount:4,label:'Final',sources:[{id:a},{id:b}],winner:final?.winner||null,
         score:final?.points||[null,null],totals:final?.totals,penalties:final?.penalties,resolved:!!final};
       return {groups:[],main:[],rep:[],knockout:[[m]],final:m,matches:[m],champion:m.winner};
     }
@@ -119,11 +120,12 @@
       g.codes.g=g.winners.map(m=>codes.get(m.id));
       g.codes.p=g.recovery.map(m=>codes.get(m.id));
       for (const [key,label] of [['initial','Inicial'],['winners','Ganadores'],['losers','Perdedores'],['recovery','Clasificación']]) {
-        g[key].forEach((m,i) => { m.label = 'Grupo ' + g.number + ' · ' + label + ' ' + (i+1); });
+        g[key].forEach((m,i) => { m.tableCount=key==='recovery'?4:3; m.label = 'Grupo ' + g.number + ' · ' + label + ' ' + (i+1); });
       }
     }
     tree.knockout.forEach(round => round.forEach((m,i) => {
       const stage={1:'Final',2:'Semifinal',4:'Cuartos',8:'Octavos'}[round.length] || 'Llave de '+(round.length*2)+' · Cruce';
+      m.tableCount=4;
       m.label = stage + (round.length===1?'':' '+(i+1));
     }));
     for (const m of tree.matches) {
@@ -173,12 +175,16 @@
         waiting.push({match:m,source:matches.get(source.matchId),outcome:source.outcome});
         continue;
       }
-      if(event.startedAt?.[m.id] || event.mesas?.[m.id]?.filter(Boolean).length===3 ||
+      if(event.startedAt?.[m.id] || event.mesas?.[m.id]?.filter(Boolean).length===m.tableCount ||
         event.sheets[m.id]?.scores?.some(pair=>pair.some(n=>n>0)))continue;
       ready.push({match:m,at:Math.max(...m.sources.map(sourceTime))});
     }
     ready.sort((a,b)=>b.at-a.at);
     return {ready,waiting};
   }
-  return {pendingMatches,check,lineup,formation,race,summary,result,groupSizes,bracket,impact};
+  // Las planillas cerradas con la regla anterior mantienen su modalidad al corregirlas.
+  function requiresPair(match,sheet){
+    return match.tableCount===4 && sheet?.final?.scores.length!==3;
+  }
+  return {requiresPair,pendingMatches,check,lineup,formation,race,summary,result,groupSizes,bracket,impact};
 });

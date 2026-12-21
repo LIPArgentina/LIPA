@@ -108,19 +108,20 @@
     }
   }
 
+  const mandatory=()=>Verano.requiresPair(match,sheet);
   function values() {
     const players=roots.map(root=>Array.from(root.querySelectorAll('.slot select'),s=>s.value));
     const scores=[0,1,2,3].map(i=>roots.map(root=>{
       const v=root.querySelectorAll('.pts-select')[i].value;
       return v===''?null:Number(v);
     }));
-    if(!Verano.summary(scores).doubles)scores.pop();
+    if(!Verano.summary(scores,mandatory()).doubles)scores.pop();
     return {players,scores,penalties:penalty.value || null,sides:sides(),id:match.id,version:sheet.version ?? data.cleared?.[match.id] ?? 0};
   }
 
   function calculate() {
     const {players,scores}=values();
-    const state=Verano.summary(scores);
+    const state=Verano.summary(scores,mandatory());
     roots.forEach((root,s)=>{
       root.querySelectorAll('.slot select').forEach(sel=>{
         for(const o of sel.options){
@@ -153,7 +154,7 @@
     if(!needsPenalties)penalty.value='';
     const winner=confirmed ? confirmed.winner : needsPenalties ? penalty.value : sides()[state.winnerIndex];
     let text='Se juegan los tres individuales. La pareja se habilita con 2-1.';
-    if(state.doubles)text='Se juega la pareja a 4 triángulos.';
+    if(state.doubles)text=mandatory()?'Se juegan los cuatro partidos en simultáneo. Pareja a 4 triángulos.':'Se juega la pareja a 4 triángulos.';
     if(needsPenalties)text='2–2 en puntos y '+state.totals.join('–')+' en triángulos. Elegí al ganador por penales.';
     if(winner)text=(editing?'Corrección · ':sheet.final?'Validado · ':'')+
       outcome(confirmed || {...state,winner,penalties:penalty.value})+(!state.doubles?' · No hace falta cargar la pareja':'');
@@ -310,12 +311,12 @@
     if(locked||busy)return;
     try{
       const request={type,...values()};
-      if(Verano.summary(request.scores).points.includes(3)){
+      if(!mandatory() && Verano.summary(request.scores).points.includes(3)){
         request.players=request.players.map(ids=>ids.slice(3).every(Boolean)?ids:ids.slice(0,3));
       }
-      const formation=Verano.formation(request.players,teams,editing?sheet:undefined,request.scores);
+      const formation=Verano.formation(request.players,teams,editing?sheet:undefined,request.scores,mandatory());
       if(type==='save')return load(request);
-      const result=Verano.result(request.scores,request.penalties,sides());
+      const result=Verano.result(request.scores,request.penalties,sides(),mandatory());
       const dialog=$('#confirm');
       $('#impact').replaceChildren();
       $('#confirmTitle').textContent=editing?'Revisar corrección':'Validar planilla';
