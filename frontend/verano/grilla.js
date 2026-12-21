@@ -55,7 +55,52 @@
     window.scrollTo(origin.x,origin.y);
     origin=null;
   }
-  $('#openMatches').onclick=()=>openSheet();
+  const queue=$('#queue'),queueStatus=$('#queueStatus');
+  let queueTimer;
+  function renderQueue(){
+    const names=new Map(data.teams.map(t=>[t.id,t.nombre]));
+    const {ready,waiting}=Verano.pendingMatches(state,data);
+    const list=$('#readyList'),pending=$('#waitingList');
+    const first=list.firstElementChild?.dataset.cruce;
+    $('#readyTitle').textContent='Listos para asignar mesa ('+ready.length+')';
+    $('#waitingTitle').textContent='En espera de rival ('+waiting.length+')';
+    list.textContent=ready.length?'':'No hay cruces listos para asignar.';
+    pending.textContent=waiting.length?'':'Ningún equipo espera rival.';
+    function row(m,title,detail){
+      const item=document.createElement('article'),text=document.createElement('div');
+      const titleEl=document.createElement('strong'),sub=document.createElement('small');
+      titleEl.textContent=title;
+      sub.textContent=detail;
+      item.dataset.cruce=m.id;
+      text.append(titleEl,sub);
+      item.append(text);
+      return item;
+    }
+    for(const {match:m} of ready){
+      const item=row(m,names.get(m.a)+' vs. '+names.get(m.b),m.label);
+      const fields=document.createElement('div');
+      fields.className='match-call';
+      for(let i=0;i<3;i++)fields.append(tableSelect(m,i));
+      item.append(fields);
+      list.append(item);
+    }
+    for(const {match:m,source,outcome} of waiting){
+      const rival=source?' · Espera '+(outcome==='loser'?'al perdedor':'al ganador')+' de '+source.label:'';
+      pending.append(row(m,names.get(m.a||m.b),m.label+rival));
+    }
+    if(first && ready[0]?.match.id!==first && ready.some(r=>r.match.id===first))queue.scrollTop=0;
+  }
+  function openQueue(){
+    if(!state || savingTable || queue.open)return;
+    queueStatus.textContent='Los cruces más recientes aparecen primero.';
+    renderQueue();
+    queue.showModal();
+    queue.scrollTop=0;
+    load();
+    queueTimer=setInterval(()=>{if(!document.hidden)load();},5000);
+  }
+  queue.onclose=()=>{clearInterval(queueTimer);$('#readyList').replaceChildren();};
+  $('#openMatches').onclick=openQueue;
   $('#closeSheet').onclick=()=>closeSheet();
   dialog.oncancel=e=>{e.preventDefault();closeSheet();};
   new ResizeObserver(()=>document.documentElement.style.setProperty('--tournament-header-height',$('.topbar').offsetHeight+'px')).observe($('.topbar'));
@@ -96,7 +141,8 @@
       const [piso,n]=select.value.split('-');
       savingTable=true;
       requestVersion++;
-      $('#status').textContent='Guardando mesa…';
+      const status=queue.open?queueStatus:$('#status');
+      status.textContent='Guardando mesa…';
       document.querySelectorAll('select.match-table').forEach(el=>el.disabled=true);
       let error;
       try{
@@ -111,11 +157,17 @@
       const next=state.matches.find(m=>m.id===match.id);
       if(!next || next.winner || next.a!==match.a || next.b!==match.b){
 
-        $('#status').textContent='Cambió el cruce. Revisá la grilla.';
+        status.textContent='Cambió el cruce. Revisá la grilla.';
         return;
       }
 
-      $('#status').textContent=error || ('Individual '+(slot+1)+(n?' · Mesa asignada.':' · Mesa liberada.'));
+      status.textContent=error || ('Individual '+(slot+1)+(n?' · Mesa asignada.':' · Mesa liberada.'));
+      if(queue.open){
+        const row=queue.querySelector('[data-cruce="'+match.id+'"]');
+        if(!row && !error)status.textContent='Tres mesas asignadas. El cruce ya está en juego.';
+        row?.querySelectorAll('select')[slot].focus({preventScroll:true});
+        return;
+      }
       document.querySelectorAll('[data-match-id="'+match.id+'"] select.match-table')[slot]?.focus({preventScroll:true});
     };
     return select;
@@ -383,6 +435,7 @@
     tick();
     mark();
     if(finder.open)suggestions();
+    if(queue.open)renderQueue();
     applyZoom();
   }
 
@@ -460,8 +513,8 @@
         }
       }
       $('#status').textContent=[window.demoLabel,'En el 2–2 gana quien suma más triángulos (T). Si también empatan, se define por penales (P).'].filter(Boolean).join(' · ');
-      if(first && new URLSearchParams(location.search).get('partidos')==='1')openSheet();
-    }catch(e){if(version===requestVersion)$('#status').textContent=e.message;}
+      if(first && new URLSearchParams(location.search).get('partidos')==='1')openQueue();
+    }catch(e){if(version===requestVersion)(queue.open?queueStatus:$('#status')).textContent=e.message;}
     finally{loading=false;}
   }
   $('#viewToggle').onclick=()=>{if(state){view=view==='double'?'simple':'double';render();fit();$('#finalSection').scrollIntoView();}};
@@ -469,6 +522,6 @@
   $('#zoom').oninput=e=>{fitBoards=false;zoom=Number(e.target.value)/100;applyZoom();};
   window.addEventListener('resize',()=>{if(fitBoards)fit();});
   window.addEventListener('pageshow',e=>{if(e.persisted)load();});
-  setInterval(()=>{if(!document.hidden && data)load();},15000);
+  setInterval(()=>{if(!document.hidden && data && !queue.open)load();},15000);
   load();
 })();

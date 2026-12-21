@@ -16,7 +16,20 @@
     .match-call select.match-table:disabled{cursor:default;opacity:.65}
     .match-call select.assigned{background:#17452e;color:#ecfff0;border-color:#559c71;opacity:1}
     #openMatches:hover{filter:brightness(1.15)}
-    html:has(#sheetDialog[open]){overflow:hidden}
+    #queue{width:min(780px,96vw);max-height:90dvh;padding:0;border:1px solid #95783c;background:#0f1115;color:#fff5d8;border-radius:12px}
+    #queue::backdrop{background:#030508bc}
+    #queue header{position:sticky;top:0;background:#15171b;padding:14px 18px;border-bottom:1px solid #49402a}
+    #queue h2,#queue h3{margin:0;color:#ffda68}
+    #queue h2{font-size:19px}
+    #queue h3{font-size:15px;margin-bottom:8px}
+    #queue button{float:right;background:#282317;color:#ffda68;padding:7px 12px;border:1px solid #897239;border-radius:6px}
+    #queueStatus,#queue small{display:block;color:#cfc4a4;font-size:12px;margin-top:5px}
+    #queue section{padding:14px 18px;font-size:14px}
+    #queue article{border-top:1px solid #33363c;padding:11px 0;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+    #queue article>div:first-child{flex:1 1 250px;overflow-wrap:anywhere}
+    #queue .match-call{flex:0 1 310px;width:100%;height:auto}
+    #queue select.match-table{font-size:12px;height:36px;padding:0 3px}
+    html:has(#queue[open]),html:has(#sheetDialog[open]){overflow:hidden}
     #sheetDialog{width:min(1000px,96vw);height:min(var(--sheet-height,740px),96dvh);max-width:none;max-height:none;padding:0;overflow:hidden;color:#fff5d8;background:#0f0f10;border:1px solid #9e823b;box-shadow:0 18px 60px #000a}
     #sheetDialog[open]{display:flex;flex-direction:column}
     #sheetDialog::backdrop{background:#030508b8;backdrop-filter:blur(2px)}
@@ -82,6 +95,14 @@
     <input type="search" id="query" autofocus autocomplete="off" aria-labelledby="findTitle">
     <div id="results"></div>
   </dialog>
+  <dialog id="queue" aria-labelledby="queueTitle">
+    <header><form method="dialog"><button autofocus>Cerrar</button></form>
+      <h2 id="queueTitle">Partidos por jugar</h2>
+      <div id="queueStatus" role="status"></div>
+    </header>
+    <section><h3 id="readyTitle"></h3><div id="readyList"></div></section>
+    <section><h3 id="waitingTitle"></h3><div id="waitingList"></div></section>
+  </dialog>
   <dialog id="sheetDialog" aria-labelledby="sheetTitle">
     <div class="sheet-head">
       <img src="../logo_liga.png" alt="LIPA">
@@ -93,8 +114,8 @@
   <script src="../config.js"></script>
   <script src="../torneos/grilla-engine.js"></script>
   <script src="../torneos/grilla-layout.js"></script>
-  <script src="./reglas.js?v=5-verano-2"></script>
+  <script src="./reglas.js?v=5-verano-7"></script>
   <script src="./api.js?v=5-verano-1"></script>
   <script src="../torneos/mesas.js?v=1"></script>
-  <script src="./grilla.js?v=5-verano-6"></script>
+  <script src="./grilla.js?v=5-verano-7"></script>
 </body></html>

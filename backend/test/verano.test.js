@@ -533,3 +533,28 @@ test('El reloj arranca con tres mesas y conserva inicio y fin al liberar, valida
   assert.equal(view.startedAt[id],start);
   assert.equal(view.sheets[id].validatedAt,end);
 });
+
+test('Cola de Verano: esperan ambos equipos y suben los cruces recién definidos',()=>{
+  const queue=e=>rules.pendingMatches(rules.bracket(e.teams,e.sheets),e);
+  assert.equal(queue(create()).ready.length,8);
+  const first=queue(played(1));
+  assert.equal(first.ready.length,7);
+  assert.deepEqual(first.waiting.map(r=>r.match.a),['1','2']);
+  const e=played(4);
+  e.sheets['de-w0-3'].validatedAt='2099-01-01T00:00:00Z';
+  const q=queue(e);
+  assert.equal(q.waiting.length,0);
+  assert.deepEqual(q.ready.slice(0,2).map(r=>r.match.id),['de-w1-1','de-l0-1']);
+  assert.deepEqual(queue(played(27)),{ready:[],waiting:[]});
+});
+test('Cola de Verano: las reservas parciales siguen visibles y los cruces iniciados salen',()=>{
+  const e=create(),id='de-w0-0';
+  const visible=()=>rules.pendingMatches(rules.bracket(e.teams,e.sheets),tournament.view(e,catalog,'admin')).ready.some(r=>r.match.id===id);
+  for(let slot=0;slot<3;slot++){
+    assert.ok(visible());
+    tournament.update(e,catalog,'admin',{type:'mesa',id,sides:['1','2'],slot,mesa:slot+1,piso:'arriba',previous:''});
+  }
+  assert.ok(!visible());
+  tournament.update(e,catalog,'admin',{type:'mesa',id,sides:['1','2'],slot:0,mesa:null,piso:null,previous:'arriba-1'});
+  assert.ok(!visible());
+});

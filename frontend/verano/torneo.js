@@ -77,6 +77,7 @@
             JSON.stringify(accepted.after)===JSON.stringify(change.after);
         }), 'Cambiaron los cruces afectados. Volvé a abrir la planilla y revisá la corrección.',409);
       const corrected={...previous,lineups,names,scores,penalties:final.penalties,final,version:previous.version+1};
+      if(previous.final.winner!==final.winner)corrected.winnerChangedAt=new Date().toISOString();
       const archived=changes.filter(c=>event.sheets[c.id]).map(c=>({id:c.id,sheet:event.sheets[c.id]}));
       event.history??=[];
       event.history.push({at:new Date().toISOString(),id,previous,corrected,archived});

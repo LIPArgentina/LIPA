@@ -153,5 +153,29 @@
     });
     return changes;
   }
-  return {check,lineup,formation,race,summary,result,groupSizes,bracket,impact};
+  // La última validación de origen determina cuándo se conocieron ambos rivales.
+  function pendingMatches(tree,event){
+    const ready=[],waiting=[],matches=new Map(tree.matches.map(m=>[m.id,m]));
+    function sourceTime(source){
+      const origin=matches.get(source.matchId);
+      if(!origin)return 0;
+      if(origin.bye)return Math.max(...origin.sources.map(sourceTime));
+      const sheet=event.sheets[origin.id];
+      return Date.parse(sheet?.winnerChangedAt||sheet?.validatedAt)||0;
+    }
+    for(const m of tree.matches){
+      if(m.bye || m.winner || m.resolved || (!m.a && !m.b))continue;
+      if(!m.a || !m.b){
+        const source=m.sources[m.a?1:0];
+        waiting.push({match:m,source:matches.get(source.matchId),outcome:source.outcome});
+        continue;
+      }
+      if(event.startedAt?.[m.id] || event.mesas?.[m.id]?.filter(Boolean).length===3 ||
+        event.sheets[m.id]?.scores?.some(pair=>pair.some(n=>n>0)))continue;
+      ready.push({match:m,at:Math.max(...m.sources.map(sourceTime))});
+    }
+    ready.sort((a,b)=>b.at-a.at);
+    return {ready,waiting};
+  }
+  return {pendingMatches,check,lineup,formation,race,summary,result,groupSizes,bracket,impact};
 });
