@@ -31,6 +31,10 @@
   function gameCard(root,game) {
     const card=add(root,'article','match-card tournament-game '+(game.won?'win':'loss'));
     const body=add(card,'div','game-body');
+    if(game.type==='singles'){
+      add(body,'p','game-stage',game.stage);
+      add(body,'h4','match-title','Contra '+game.opponents[0]);
+    }else{
     const mode=game.type==='pair'?'Pareja':'Individual '+game.position;
     add(body,'p','game-stage',game.stage+' · '+mode);
     add(body,'h4','match-title',game.team+' vs. '+game.opponentTeam);
@@ -47,6 +51,7 @@
     if(game.validatedAt){
       const time=add(details,'time','','Validado el '+date.format(new Date(game.validatedAt)));
       time.dateTime=game.validatedAt;
+    }
     }
     const result=add(card,'div','game-score');
     const score=add(result,'strong','',game.score.join('–'));

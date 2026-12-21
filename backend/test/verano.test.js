@@ -279,6 +279,7 @@ test('Torneos muestra una pareja por integrante y separa el resultado del partid
 test('Torneos usa la identidad vigente por puesto y retira los cruces archivados',async()=>{
   const event=played(9);
   const store={query:async(sql,args)=>{
+    if(sql.includes('FROM torneo_inscripciones'))return {rows:[]};
     assert.match(sql,/FROM verano_equipos/);
     assert.deepEqual(args,['verano-tercera']);
     return {rows:[event]};
