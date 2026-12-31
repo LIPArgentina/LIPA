@@ -1,0 +1,65 @@
+.new-year-notice {
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  width: min(520px, calc(100% - 24px));
+  background: #0b1711;
+}
+
+.new-year-notice::backdrop {
+  background: rgb(0 0 0 / .82);
+}
+
+.new-year-notice__panel {
+  position: relative;
+  margin: 0;
+}
+
+.new-year-notice__flyer {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
+  object-fit: contain;
+}
+
+.new-year-notice__close {
+  position: absolute;
+  inset: 8px 8px auto auto;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #d2ae57;
+  border-radius: 50%;
+  background: #0d1914;
+  color: #fff4d5;
+  font: 700 1.6rem/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.new-year-notice__close:focus-visible {
+  outline: 2px solid #fff4d5;
+  outline-offset: 2px;
+}
+
+.new-year-app {
+  margin: 0;
+  background: #0b1711;
+  color: #fff4d5;
+  font: .875rem/1.4 system-ui, sans-serif;
+}
+
+.new-year-app__content {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 8px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.new-year-app__content p {
+  margin: 0;
+}

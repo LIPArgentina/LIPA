@@ -16,6 +16,7 @@ const crucesDbRouter = require('./routes/cruces.routes.db');
 const { ensureSiteStatsTable } = require('./routes/stats.routes');
 const { ensureSorteoTable } = require('./routes/sorteo.routes');
 const { requireAdmin } = require('./middleware/auth');
+const { sendAppConfig } = require('./routes/app-config.routes');
 
 const app = express();
 
@@ -158,6 +159,9 @@ app.locals.FRONTEND_DIR = FRONTEND_DIR;
 app.get('/api/health-direct', (req, res) => {
   res.json({ ok: true, source: 'app.js-direct' });
 });
+
+app.get('/api/app-config', sendAppConfig);
+app.get('/app-config.json', sendAppConfig);
 
 app.use('/api/cruces', crucesDbRouter);
 

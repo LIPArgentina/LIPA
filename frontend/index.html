@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Liga Independiente de Pool</title>
-  <link rel="icon" href="./logo_liga_navidad.png" />
+  <link rel="icon" href="./logo_liga_navidad.png" data-new-year-logo />
 
 
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-MS31S9P5K7"></script>
@@ -17,13 +17,14 @@
 
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/index.css?v=video-sorteo-2" />
+  <link rel="stylesheet" href="/anuncios/ano-nuevo-2027.css?v=1" />
   <link rel="stylesheet" href="/mesas-en-vivo.css?v=4" />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&display=swap" rel="stylesheet">
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="./logo_liga_navidad.png" alt="Liga Independiente de Pool" class="brand__logo">
+      <img src="./logo_liga_navidad.png" alt="Liga Independiente de Pool" class="brand__logo" data-new-year-logo>
       <span class="brand__cta">INGRESÁ PARA GESTIONAR TUS JUGADORES Y PRÓXIMOS ENCUENTROS</span>
     </div>
 
@@ -82,7 +83,7 @@
 
   <main class="hero">
     <div class="hero__logo-wrap">
-      <img src="./logo_liga_navidad.png" alt="Logo Liga" class="hero__logo">
+      <img src="./logo_liga_navidad.png" alt="Escudo de LIPA" class="hero__logo" data-new-year-logo>
     </div>
 
     <h1 class="title">LIGA INDEPENDIENTE DE POOL</h1>
@@ -217,6 +218,14 @@
         <button id="cancelBanner" class="btn btn-ghost" value="cancel" formmethod="dialog">Cancelar</button>
         <button id="submitBanner" class="btn btn-primary" value="confirm">Guardar</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="newYear2027Notice" class="new-year-notice" aria-label="Saludo de Año Nuevo de LIPA">
+    <form method="dialog" class="new-year-notice__panel">
+      <button class="new-year-notice__close" aria-label="Cerrar saludo" autofocus>&times;</button>
+      <img class="new-year-notice__flyer" data-src="/assets/ano-nuevo-2027/saludo.jpg"
+        alt="¡Feliz 2027! Para los jugadores, capitanes y seguidores: gracias por ser parte de LIPA. Que el 2027 nos encuentre otra vez alrededor de la mesa.">
     </form>
   </dialog>
 
@@ -453,7 +462,7 @@
   <script src="./config.js?v=verano-1"></script>
   <script type="module" src="./templates/banner.js" defer></script>
   <script type="module" src="./app.js?v=verano-1" defer></script>
-  <script type="module" src="./index.js?v=verano-1" defer></script>
+  <script type="module" src="./index.js?v=ano-nuevo-2027-1" defer></script>
   <script type="module" src="./mesas-en-vivo.js?v=7" defer></script>
   <script src="./developer-contact.js?v=20260811-1" defer></script>
 </body>

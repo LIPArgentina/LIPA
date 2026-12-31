@@ -404,6 +404,48 @@ function renderBanner(config) {
   goToBanner(0, true);
 }
 
+function showNewYear2027() {
+  const logoUrl = "/assets/ano-nuevo-2027/escudo.png";
+  for (const logo of document.querySelectorAll("[data-new-year-logo]")) {
+    logo.setAttribute(logo.tagName === "LINK" ? "href" : "src", logoUrl);
+  }
+  const modal = document.getElementById("newYear2027Notice");
+  if (!modal || typeof modal.showModal !== "function" || document.querySelector("dialog[open]")) return;
+  const key = "lipa.ano-nuevo-2027.visto";
+  try {
+    if (sessionStorage.getItem(key)) return;
+  } catch (_) {
+    // The greeting still works when browser storage is unavailable.
+  }
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) modal.close();
+  });
+  const flyer = modal.querySelector("[data-src]");
+  if (flyer) flyer.src = flyer.dataset.src;
+  modal.showModal();
+  try { sessionStorage.setItem(key, "1"); } catch (_) {}
+}
+
+async function setupNewYear2027Notice() {
+  const origin = String(window.APP_CONFIG?.API_BASE_URL || "").replace(/\/+$/, "");
+  if (!origin) return;
+  try {
+    const response = await fetch(`${origin}/api/app-config`, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const { newYear2027 } = await response.json();
+    if (newYear2027?.active === true) {
+      showNewYear2027();
+      return;
+    }
+    const delay = newYear2027?.activatesInMs;
+    if (Number.isFinite(delay) && delay >= 0 && delay < 2_147_483_000) {
+      setTimeout(setupNewYear2027Notice, Math.max(100, delay));
+    }
+  } catch (_) {
+    // A temporary failure fetching the date does not block the home page.
+  }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const dotsContainer = document.getElementById("bannerDots");
   if (dotsContainer) {
@@ -845,4 +887,5 @@ document.addEventListener("DOMContentLoaded", () => {
   setupAscensosLipaModal();
   setupFlyerImageZoom();
   setupBannerPopupLinks();
+  setupNewYear2027Notice();
 });
